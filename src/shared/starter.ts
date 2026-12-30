@@ -1,8 +1,11 @@
 // The built-in player list: 30 teams, December 2026. An imported list replaces it.
 import { PRIZES, ROWS } from './squads'
+import { plain } from './clubs'
 import type { ClubInfo, Form, ListPlayer, Position, Stats } from './types'
 
 const YEARS = ['2026-27', '2025-26', '2024-25', '2023-24']
+/** What the squad rating needs, by plain name. */
+export const SKILLS = new Map<string, { worth: number; impact: number; ast: number; off: number; shot: boolean; block: number }>()
 const list: ListPlayer[] = [], infos: ClubInfo[] = []
 let club = '', colors: [string, string] = ['#888888', '#ffffff']
 for (const row of ROWS.trim().split('\n')) {
@@ -12,7 +15,9 @@ for (const row of ROWS.trim().split('\n')) {
     infos.push({ club, payroll: Number(c[2]) })
     continue
   }
-  const [position, name, value, salary, age, form, awards, seasons] = c as [Position, string, string, string, string, Form, string, string]
+  const [position, name, value, salary, age, form, awards, seasons, skill] = c as [Position, string, string, string, string, Form, string, string, string]
+  const [impact, ast, off, shot, block] = skill.split(',').map(Number)
+  SKILLS.set(plain(name), { worth: Number(value), impact: impact!, ast: ast!, off: off!, shot: shot === 1, block: block! })
   const years = seasons.split(';').map((x, i): Stats | null => {
     if (!x) return null
     const [games, min, pts, reb, ast, stl, blk, impact] = x.split(',').map(Number)

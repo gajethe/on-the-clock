@@ -66,7 +66,7 @@ export interface Settings {
   cards: 'off' | 'start' | 'both'   // club story: a management card at the start, one finance card in the early rounds, both = one more in the later rounds. Blank slate: both = one more money card halfway
   sameCards: boolean           // everybody gets the same cards
   balance: boolean             // a cheaper squad starts with more money
-  judge: 'best' | 'improved'   // what decides when votes do not
+  judge: 'best' | 'improved'   // a team story: is the rating of the team counted, or how much better it became
   bench: 0 | 3 | 5             // places on the bench to bid for
   tax: boolean                 // big markets ask a tenth more
   showMoney: boolean           // everybody sees what the others have left
@@ -114,7 +114,7 @@ export interface Manager {
   // Only when the game starts with clubs:
   club?: string
   startMoney: number
-  startStrength: number
+  startStrength: number        // the squad rating he came with
   fame?: number                // 0 to 1: how his club compares with the best eleven in the list. Decides who would join.
   bench: string[]              // came with the club, not in the five
   cover: Partial<Record<Position, string>>   // the one bench option for each position, drawn before the game. He does not see who it is.
@@ -165,7 +165,12 @@ export interface SaleRound {
   since?: number               // when the choices were shown
   done: { managerId: string; kept: string[]; sold: { playerId: string; price: number }[]; use?: string }[]   // use = the bench player who steps in
 }
-export interface Outcome { winnerId: string; votes: Record<string, number>; strength: Record<string, number>; by: 'votes' | 'strength' | 'improved' | 'money' }
+/** by: what made the difference. rating = the best squad, votes = the votes lifted him over a better squad, money = level on everything. */
+export interface Outcome {
+  winnerId: string; votes: Record<string, number>; by: 'rating' | 'votes' | 'money'
+  rating: Record<string, { talent: number; fit: number; net: number; bad: { check: string; cost: number }[] }>
+  points: Record<string, { rating: number; votes: number; total: number }>
+}
 
 export interface GameState {
   settings: Settings
@@ -228,7 +233,7 @@ export interface Seat { id: string; name: string; paddle: number; bot: boolean; 
 /** A club somebody can start with. */
 export interface ClubView { name: string; colors: [string, string]; players: number; worth: number; missing: number /* places filled from the academy */; money: number /* start money with these settings */; stars: string[]; info?: ClubInfo }
 /** Goes up with every change to the messages or the screens. A page that knows an older number reloads itself. */
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 export interface RoomView {
   protocol?: number
   code: string; you: string | null; watcherId: string; owner: string

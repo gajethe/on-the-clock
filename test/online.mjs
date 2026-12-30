@@ -40,7 +40,7 @@ function checkView(room, raw) {
     assert(!('asking' in p), 'a hidden number is in the view')
     if (g.phase !== 'done' && p.gem) assert(signed.has(p.id), 'a gem is given away')
     if (p.last && !signed.has(p.id) && !g.settings.showLast) assert.deepEqual(Object.keys(p).sort(), ['id', 'last', 'slot'], 'a hidden last option has details')
-    if (g.phase !== 'done') assert(!('strength' in p), 'strength shown early')
+    if (g.phase !== 'done') assert(!('strength' in p) && !g.outcome, 'strength or the rating shown early')
     if (g.phase !== 'done' && !sold.has(p.id)) assert(!('fair' in p), 'fair price shown early')
   }
   if (g.managers.some(m => m.club) && g.phase !== 'done') {

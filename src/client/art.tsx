@@ -1,6 +1,7 @@
 import { createContext } from 'preact'
 import { useContext, useState } from 'preact/hooks'
 import { isPlace, type Form, type PublicPlayer, type Slot } from '../shared/types'
+import { marksLine } from './fit'
 import { money, slotWord } from './lib'
 
 /** Opens the details of a player, from any jersey, row or card. */
@@ -163,6 +164,7 @@ export function Ticket({ p, head, note, stamp, flip }: { p: PublicPlayer; head: 
         <span class="what">{[slotName(p.slot), p.top && 'among the best four', extra && `${extra[0]!.toLowerCase()}${extra.slice(1)}`].filter(Boolean).join(', ')}</span>
         <span class={'tname' + (name.length > 15 ? ' long' : '')}>{name}</span>
         <span class="from">{p.club}{p.form && <FormMark f={p.form} />}</span>
+        {marksLine(p) && <span class="good">{marksLine(p)}</span>}
         {p.award && <span class="award">{awardLine(p.award)}</span>}
         {note && <span class="note">{note}</span>}
       </span>

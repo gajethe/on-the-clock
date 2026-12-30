@@ -1,3 +1,4 @@
+import { fitNote } from './fit'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { BENCH_BID, fallingPrice, home, leastBid, signingAt, STEP, WHEEL } from '../shared/game'
 import { isPlace, placesFor, POSITIONS, type GameView, type Slot, type ViewManager as Manager } from '../shared/types'
@@ -41,7 +42,7 @@ export function Auction(t: A) {
   if (g.phase === 'sold') return <Sold {...t} />
 
   const lot = lotOf(g), head = lot.text
-  const ticket = <Ticket p={p} head={head} flip={g.phase === 'wheel'} />
+  const ticket = <Ticket p={p} head={head} flip={g.phase === 'wheel'} note={fitNote(g, me, p)} />
   if (counting || (g.phase === 'wheel' && count > 0)) return (
     <>
       <main class="stage">

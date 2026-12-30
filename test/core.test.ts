@@ -128,7 +128,7 @@ describe('end', () => {
     act(g, 'm0', { type: 'vote', managerId: 'm1' }, g.until! - 9, rng, false); act(g, 'm1', { type: 'vote', managerId: 'm2' }, g.until! - 9, rng, false); act(g, 'm2', { type: 'vote', managerId: 'm0' }, g.until! - 9, rng, false)
     for (const w of ['w1', 'w2', 'w3']) act(g, w, { type: 'vote', managerId: 'm2' }, g.until! - 9, rng, false)
     skipIfReady(g, new Set(['m0', 'm1', 'm2']), g.until! - 5, rng)
-    expect(g.outcome).toMatchObject({ winnerId: 'm2', by: 'votes', votes: { m0: 1, m1: 1, m2: 2 } })
+    expect(g.outcome).toMatchObject({ votes: { m0: 1, m1: 1, m2: 2 } })
   })
 })
 describe('whole games by computers', () => {
@@ -217,7 +217,7 @@ describe('whole club games by computers', () => {
       for (const m of g.managers) { expect(Object.keys(m.team)).toHaveLength(5); left += m.money / n; lasts += Object.values(m.team).filter(x => x!.how === 'last').length / n }
       const ids = g.managers.flatMap(m => Object.values(m.team).map(x => x!.playerId)); expect(new Set(ids).size).toBe(ids.length)
       const real = g.results.filter(x => x.result.managerId); bought += real.length / n; unsold += g.results.length - real.length; rounds += g.results.length; dear += Math.max(0, ...real.map(x => x.result.price))
-      up += g.managers.reduce((s, m) => s + g.outcome!.strength[m.id]! / m.startStrength, 0) / n
+      up += g.managers.reduce((s, m) => s + g.outcome!.rating[m.id]!.net - m.startStrength, 0) / n
       if (n === 3) wins[g.managers.findIndex(m => m.id === g.outcome!.winnerId)]!++
     }
     const a = (x: number, d = 0) => (x / N).toFixed(d)

@@ -8,5 +8,12 @@ The 323 with `in_first_list` = yes are in the game, at least ten per team. The s
 - Injuries: a missed season simply counts for nothing. It does not pull anybody down.
 - `worth_m`: from the level, times playing time, times up to 10% for awards.
 - `form`: this season against the player's own last three.
+- `playmaking`: share of teammates' baskets he assists. `scoring`: his impact on offence. `shooter`: at least 3.5 threes per 36 minutes at 35% or better.
+  `block`: share of opponents' two-point shots he blocks. All from the last three seasons, with a pull to average for few minutes.
+
+The squad rating (`src/shared/rating.ts`) was fitted on 270 team seasons, 2018-19 to 2026-27: ratings made only from what the players had done before,
+against the real net rating of the team. It picks the better of two teams 78% of the time, 95% with a lead over 6 points and 54% with a lead under 1.
+Too little playmaking (assist shares of the five under 65), too much (over 95) and a second big scorer made teams worse than their talent. Shooting and shot
+blocking added nothing beyond the players' own impact, so having none costs only half a point, by judgement.
 
 After a change: `npm run players`.

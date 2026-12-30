@@ -85,7 +85,7 @@ export function Rules({ s, set, isOwner }: { s: Settings; set: Set; isOwner: boo
 
       {clubs && <>
         <h3>The end</h3>
-        <Rule name="If votes are level" wide><Choice name="Judge" v={s.judge} opts={[['best', 'Best team'], ['improved', 'Most improved']]} off={off} on={judge => set({ judge })} /></Rule>
+        <Rule name="What the squad rating counts" help="It makes three quarters of the final score." wide><Choice name="Judge" v={s.judge} opts={[['best', 'Best team'], ['improved', 'Most improved']]} off={off} on={judge => set({ judge })} /></Rule>
       </>}
       <h3>Host</h3>
       <Rule name="Who runs it" help="A human host does not bid." wide><Choice name="Host" v={s.host} opts={[['computer', 'The computer'], ['owner', 'The room owner']]} off={off} on={host => set({ host })} /></Rule>

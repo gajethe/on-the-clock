@@ -8,6 +8,8 @@ import { PlayerRow } from './catalogue'
 import { cash, clock, money, plural, useTicker } from './lib'
 import { Bench, myTeamFirst, nameOf, playerById, signings, Tabs, TeamHead, Pitch, TeamsView, withClubs } from './pitch'
 import { verdict } from './Auction'
+import { record } from '../shared/rating'
+import { WHY } from './fit'
 import { gemText } from './sheet'
 import { play, say } from './sound'
 import { Reactions, type Play } from './Game'
@@ -107,7 +109,7 @@ function Vote(t: W) {
   return (
     <>
       <main class="stage">
-        <div class="row between"><p>{voter ? 'Which team is the best? Not your own.' : 'You are watching. Your vote counts too.'}{waiting.length ? ` Waiting for ${waiting.join(', ')}.` : ''}</p><Left {...t} /></div>
+        <div class="row between"><p>{voter ? 'Which team is the best? Not your own. The votes are a quarter of the score, the squad rating is the rest.' : 'You are watching. Your vote counts too.'}{waiting.length ? ` Waiting for ${waiting.join(', ')}.` : ''}</p><Left {...t} /></div>
         {wide ? <TeamsView g={g} me={room.you} wide foot={button} /> : (
           <div class="teams">
             <div class="teams-bar"><Tabs g={g} me={room.you} at={m.id} onPick={setPick} /></div>
@@ -126,7 +128,7 @@ function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { wi
   const title = winner.id === me ? 'You win' : `${winner.name} wins`
   useEffect(() => { play('win'); say(`${winner.name} wins.`) }, [])
   const clubs = withClubs(g), improved = clubs && g.settings.judge === 'improved'
-  const order = [...g.managers].sort((a, b) => (b.id === o.winnerId ? 1 : 0) - (a.id === o.winnerId ? 1 : 0) || o.votes[b.id]! - o.votes[a.id]! || o.strength[b.id]! - o.strength[a.id]!)
+  const order = [...g.managers].sort((a, b) => (b.id === o.winnerId ? 1 : 0) - (a.id === o.winnerId ? 1 : 0) || o.points[b.id]!.total - o.points[a.id]!.total)
   const paid = g.results.filter(x => x.result.how === 'won').map(x => ({ ...x, fair: playerById(g, x.playerId).fair! }))
   const cheap = [...paid].sort((a, b) => (b.fair - b.result.price) - (a.fair - a.result.price))[0]
   const dear = [...paid].sort((a, b) => (b.result.price - b.fair) - (a.result.price - a.fair))[0]
@@ -143,9 +145,13 @@ function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { wi
   }
   const lot = (label: string, x: typeof cheap) => x && award(label, money(x.result.price), `${nameOf(g, x.result.managerId, me)}. ${verdict(x.result.price, x.fair).text}`, x.playerId)
   const champion = g.managers.find(m => m.id === o.winnerId)
-  const why = g.managers.length === 2 ? improved ? 'With two managers, the better progress decides.' : 'With two managers, team strength decides.'
-    : o.by === 'votes' ? 'Won on votes' : o.by === 'strength' ? 'Level on votes, so team strength decides.'
-    : o.by === 'improved' ? 'Level on votes, so the better progress decides.' : 'Level on everything else, so the money left decides.'
+  const two = g.managers.length === 2, most = Math.max(...Object.values(o.votes)), alone = o.votes[o.winnerId] === most
+  const what = improved ? 'progress' : 'squad'
+  const why = o.by === 'money' ? 'Level on everything else, so the money left decides.'
+    : two ? `The better ${what} wins. With two managers there is no vote.`
+    : o.by === 'votes' ? `Not the best ${what} on paper. The votes made the difference.`
+    : alone ? `The best ${what}, and nobody had more votes.` : `Fewer votes, but the best ${what} by enough.`
+  const signed = (x: number) => `${x < -.05 ? '−' : '+'}${Math.abs(x).toFixed(1)}`
   return (
     <>
       <main class="stage done">
@@ -158,9 +164,10 @@ function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { wi
                 <span class="place">{i + 1}</span>
                 <Paddle n={m.paddle} name={m.name} size={30} />
                 <div class="grow"><h3>{nameOf(g, m.id, me)}</h3>
-                  <span class="muted">{clubs ? `${m.club}: ${m.startStrength} before, ${o.strength[m.id]} after` : `Strength ${o.strength[m.id]}`}</span>
-                  <span class="muted">{clubs ? `${plural(signings(m), 'signing')}, ` : ''}{cash(m.money)} left</span></div>
-                <b>{plural(o.votes[m.id] ?? 0, 'vote')}</b>
+                  <span class="record"><b>{record(o.rating[m.id]!.net)}</b> <span class="muted">{clubs ? `${m.club}, ${record(m.startStrength)} before` : 'over a season'}</span></span>
+                  <span class="muted">Talent {signed(o.rating[m.id]!.talent)}, fit {o.rating[m.id]!.fit > -.05 ? 'perfect' : `${signed(o.rating[m.id]!.fit)}: ${o.rating[m.id]!.bad.map(x => WHY[x.check]).join(', ')}`}</span>
+                  <span class="muted">{!two && `${plural(o.votes[m.id] ?? 0, 'vote')}, `}{cash(m.money)} left</span></div>
+                {!two && <div class="score"><b>{o.points[m.id]!.total.toFixed(1)}</b><small>{o.points[m.id]!.rating.toFixed(1)} squad</small><small>{o.points[m.id]!.votes.toFixed(1)} vote</small></div>}
               </li>
             ))}
           </ol>

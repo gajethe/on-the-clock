@@ -5,6 +5,7 @@ import { onSale } from '../shared/game'
 import { isPlace, placesFor, POSITIONS, type Form, type GameView, type Gem, type Position, type Settings, type Stats, type ViewManager as Manager } from '../shared/types'
 import { awardLine, Face, FormMark, photoOf, slotName } from './art'
 import { Icon } from './icons'
+import { marksLine } from './fit'
 import { money, slotWord } from './lib'
 import type { Table } from './Room'
 
@@ -68,6 +69,7 @@ export function Details({ id, g, me, send, bottom, onClose }: { id: string; g: G
     ['Position', slotName((p.position ?? slot) as Position)],
     ['Age', p.age === undefined ? undefined : String(p.age)],
     ['Worth', p.value === undefined ? undefined : `${money(p.value)}${p.estimated ? ', estimated' : ''}`],
+    ['Good at', marksLine(p) || undefined],
     ['Real salary', p.salary === undefined ? undefined : money(p.salary)],
     ['Opening price', p.last || p.start === undefined ? undefined : !p.start ? 'set when the bench starts' : `${money(p.start)}${p.dear ? ', his team does not want to let him go' : g.settings.tax && bigMarket(p.club) && p.startingPrice === undefined ? ', with big market tax' : ''}`],
     ['Last option price', p.last ? money(feeAt(p.slot, g.settings)) : undefined],

@@ -4,6 +4,7 @@ import {
   type Place, type Player, type Position, type PublicPlayer, type Result, type Sale, type Settings, type Signing, type Slot,
 } from './types'
 import { draw, earns, type Effect, type Target } from './cards'
+import { fitSoFar, rate, RATING, ratingPoints, VOTES, type Rating } from './rating'
 import { goodFor, themed } from './themes'
 import { fameOf, fits, goodsFor, makeSquad, poolFor, marketOf, seat, startMoney, suits } from './clubs'
 import { academy, drawBench, drawPlayers, shuffle, type Rng } from './draw'
@@ -11,8 +12,6 @@ import { feeAt, lateOffer, offerFor, promise, setBenchPrices, setLotPrices, setP
 
 /** How much of the old team counts against you when progress is judged. Measured: rich and poor clubs then win about equally often. */
 const IMPROVED = .6
-/** The starters make two thirds of a team's strength, the bench one third, however long it is. */
-const BENCHED = (bench: number) => bench ? POSITIONS.length / 2 / bench : 0
 /** A little under one: a deep team gains slightly on one star and four passengers. */
 const DEPTH = .85
 export const BENCH_BID = 15_000
@@ -716,10 +715,16 @@ function forced(g: GameState, now: number, rng: Rng) {
 }
 
 // ---------- computer managers ----------
+/** What it is worth to a computer that a player fits its five, in millions: a point of the squad rating is worth about eight. */
+function pleases(g: GameState, m: Manager, p: Player): number {
+  const five = Object.fromEntries(Object.entries(m.team).map(([slot, x]) => [slot, playerOf(g, x!.playerId)])), { [p.slot as Position]: _, ...others } = five
+  void _
+  return 8 * (fitSoFar(others).cost - fitSoFar({ ...others, [p.slot]: p }).cost)
+}
 function botPrice(g: GameState, m: Manager, p = playerOf(g, g.round!.playerId)): number {
   const fee = feeAt(p.slot, g.settings), now = signingAt(m, p.slot), free = m.money - need(g, m)
   if (!mayBuy(m, p.slot) || !invited(g, m)) return 0
-  const taste = p.fair * g.taste[`${m.id}:${p.id}`]!
+  const taste = Math.max(0, p.fair * g.taste[`${m.id}:${p.id}`]! + (isPlace(p.slot) ? 0 : pleases(g, m, p)))
   if (isPlace(p.slot)) {
     // The bench is the last chance to spend, but it counts for a quarter.
     const sale = g.players.filter(x => isPlace(x.slot) && !x.last && !x.owner), usual = sale.reduce((sum, x) => sum + x.fair, 0) / sale.length
@@ -784,10 +789,11 @@ function botSealed(g: GameState, m: Manager) {
 }
 
 // ---------- the end ----------
-export function teamStrength(g: GameState, m: Pick<Manager, 'team' | 'subs'>): number {
-  const sum = (xs: (Signing | undefined)[]) => xs.reduce((s, x) => s + playerOf(g, x!.playerId).strength ** DEPTH, 0)
-  return Math.round((sum(Object.values(m.team)) + sum(Object.values(m.subs)) * BENCHED(g.settings.bench)) * 10)
+export function ratingOf(g: GameState, m: Pick<Manager, 'team' | 'subs'>): Rating {
+  const who = (x: Signing) => playerOf(g, x.playerId)
+  return rate(Object.fromEntries(Object.entries(m.team).map(([slot, x]) => [slot, who(x!)])), Object.values(m.subs).map(x => who(x!)), g.settings.bench)
 }
+export const teamStrength = (g: GameState, m: Pick<Manager, 'team' | 'subs'>): number => ratingOf(g, m).net
 /** A bench player and a starter change places. */
 function swapIn(g: GameState, m: Manager, place: Place, slot: Position): string | null {
   const up = m.subs[place], down = m.team[slot]
@@ -796,13 +802,14 @@ function swapIn(g: GameState, m: Manager, place: Place, slot: Position): string 
   m.team[slot] = up; m.subs[place] = down
   return null
 }
-/** Computers bring on whoever is better. */
+/** Computers bring on whoever makes the squad better. */
 function botSubs(g: GameState) {
-  const s = (x: Signing) => playerOf(g, x.playerId).strength
-  for (const m of g.managers) if (m.bot) for (const place of placesFor(g.settings.bench)) for (const slot of POSITIONS)
-    if (m.subs[place] && m.team[slot] && s(m.subs[place]!) > s(m.team[slot]!)) swapIn(g, m, place, slot)
+  for (const m of g.managers) if (m.bot) for (const place of placesFor(g.settings.bench)) for (const slot of POSITIONS) {
+    const before = teamStrength(g, m)
+    if (m.subs[place] && m.team[slot] && swapIn(g, m, place, slot) === null && teamStrength(g, m) <= before) { const x = m.subs[place]!; m.subs[place] = m.team[slot]!; m.team[slot] = x }
+  }
 }
-/** What counts when votes do not decide: the team, or how much better it became. */
+/** What the rating part looks at: the team, or how much better it became. */
 const merit = (g: GameState, m: Manager) => teamStrength(g, m) - (withClubs(g) && g.settings.judge === 'improved' ? m.startStrength * IMPROVED : 0)
 function startVote(g: GameState, now: number) {
   botSubs(g)
@@ -811,14 +818,21 @@ function startVote(g: GameState, now: number) {
   for (const m of g.managers) if (m.bot) g.votes[m.id] = g.managers.filter(x => x !== m).sort((a, b) => merit(g, b) - merit(g, a))[0]!.id
 }
 function finish(g: GameState) {
-  const votes = Object.fromEntries(g.managers.map(m => [m.id, 0])), power = Object.fromEntries(g.managers.map(m => [m.id, teamStrength(g, m)]))
+  const votes = Object.fromEntries(g.managers.map(m => [m.id, 0])), rating = Object.fromEntries(g.managers.map(m => [m.id, ratingOf(g, m)]))
   for (const [from, to] of Object.entries(g.votes)) if (from !== to) votes[to]!++
   const crowd = g.managers.map(m => ({ id: m.id, n: Object.values(g.crowd).filter(x => x === m.id).length })).sort((a, b) => b.n - a.n)
-  if (g.managers.length > 2 && crowd[0]!.n > crowd[1]!.n) votes[crowd[0]!.id]!++
-  const order = [...g.managers].sort((a, b) => votes[b.id]! - votes[a.id]! || merit(g, b) - merit(g, a) || b.money - a.money)
+  const watched = g.managers.length > 2 && crowd[0]!.n > crowd[1]!.n
+  if (watched) votes[crowd[0]!.id]!++
+  // Two managers cannot vote for each other in any useful way: then the rating is the whole score.
+  const vote = g.managers.length > 2, most = g.managers.length - 1 + (watched ? 1 : 0), best = Math.max(...g.managers.map(m => merit(g, m)))
+  const points = Object.fromEntries(g.managers.map(m => {
+    const r = ratingPoints(best - merit(g, m), vote ? RATING : 100), v = vote ? VOTES * votes[m.id]! / most : 0
+    return [m.id, { rating: r, votes: v, total: r + v }]
+  }))
+  const order = [...g.managers].sort((a, b) => (Math.abs(points[b.id]!.total - points[a.id]!.total) > 1e-9 ? points[b.id]!.total - points[a.id]!.total : 0) || merit(g, b) - merit(g, a) || b.money - a.money)
   const [a, b] = order as [Manager, Manager]
-  const by: Outcome['by'] = votes[a.id] !== votes[b.id] ? 'votes' : merit(g, a) !== merit(g, b) ? withClubs(g) && g.settings.judge === 'improved' ? 'improved' : 'strength' : 'money'
-  g.outcome = { winnerId: a.id, votes, strength: power, by }
+  const by: Outcome['by'] = merit(g, a) < best ? 'votes' : points[a.id]!.total === points[b.id]!.total && merit(g, b) === best ? 'money' : 'rating'
+  g.outcome = { winnerId: a.id, votes, rating, points, by }
   enter(g, 'done', null)
 }
 

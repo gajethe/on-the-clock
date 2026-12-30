@@ -24,11 +24,11 @@ for (const [code, [name, colors]] of Object.entries(TEAMS)) {
     const seasons = YEARS.map(y => r['games_' + y] ? ['games', 'min', 'pts', 'reb', 'ast', 'stl', 'blk', 'impact'].map(k => r[`${k}_${y}`]).join(',') : '')
     while (seasons.length && !seasons.at(-1)) seasons.pop()
     const prizes = YEARS.flatMap(y => (r['awards_' + y] || '').split(',').filter(a => PRIZE[a]).map(a => [a, '20' + y.slice(-2)])).sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]) || b[1] - a[1])
-    out.push([r.pos, r.name, Math.max(2, +r.worth_m), r.salary_m ? +r.salary_m : 2, r.age, FORM[r.form], prizes.map(p => p[0] + ':' + p[1].slice(2)).join(' '), seasons.join(';')].join('|'))
+    out.push([r.pos, r.name, Math.max(2, +r.worth_m), r.salary_m ? +r.salary_m : 2, r.age, FORM[r.form], prizes.map(p => p[0] + ':' + p[1].slice(2)).join(' '), seasons.join(';'), [r.level, r.playmaking, r.scoring, r.shooter === 'yes' ? 1 : 0, r.block].join(',')].join('|'))
   }
 }
 writeFileSync('src/shared/squads.ts', `// Made by scripts/players.mjs from data/. Do not edit: change data/ and run "npm run players".
-// # team|colours|whole payroll      position|name|worth|salary|age|form|awards|seasons, newest first: games,minutes,points,rebounds,assists,steals,blocks,impact
+// # team|colours|whole payroll      position|name|worth|salary|age|form|awards|seasons, newest first: games,minutes,points,rebounds,assists,steals,blocks,impact|level,playmaking,scoring,shooter,shot blocking
 export const PRIZES: Record<string, string> = ${JSON.stringify(PRIZE)}
 export const ROWS = \`
 ${out.join('\n')}

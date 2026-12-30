@@ -3,8 +3,10 @@ import { isPlace, placesFor, POSITIONS, type GameView, type Position, type RoomV
 import { signingAt } from '../shared/game'
 import { labelOf, OpenPlayer, Paddle, Shirt } from './art'
 import { cash, money, plural, slotWord } from './lib'
+import { FitChecks } from './fit'
+import { playerById } from './lookup'
+export { playerById }
 
-export const playerById = (g: GameView, id: string) => g.players.find(p => p.id === id)!
 export const nameOf = (g: GameView, id: string | null, me: string | null) => id === null ? 'Nobody' : id === me ? 'You' : g.managers.find(m => m.id === id)?.name ?? 'Someone'
 export const withClubs = (g: GameView) => g.settings.scenario !== 'blank'
 export const signings = (m: Manager) => Object.values(m.team).filter(s => s!.how !== 'squad').length
@@ -152,6 +154,7 @@ export function TeamsView({ g, me, wide, foot, first }: { g: GameView; me: strin
             {g.stage === 'bench' && <Bench g={g} m={t} />}
             <Pitch g={g} m={t} />
             {g.stage !== 'bench' && <Bench g={g} m={t} />}
+            {t.id === me && g.phase !== 'done' && !(withClubs(g) && g.stage === 'setup') && <FitChecks g={g} m={t} />}
             {foot?.(t)}
           </section>
         ))}

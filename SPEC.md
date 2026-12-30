@@ -7,7 +7,7 @@ An online NBA auction for 2 to 4 friends. `src/shared/` holds all rules and is p
 - Bids go up in steps of $2m and every price is even. Quick buttons: +2, +4, +10.
 - **Classic**: 30 s, +5 s when a bid comes under the last 10 s. **Nail-Biter**: the price drops $2m at a time, the first press buys.
 - The first press or the last bid is **final**. No card may block a rival or take a player he has bought.
-- Winner: the friends vote (not for your own team, watchers count). Level votes: team strength, or the bigger step forward in some stories.
+- Winner: 75 points for the squad rating and 25 for the vote (not for your own team, watchers count as one vote). See "Squad rating".
 - Host: the computer, or the room owner, who then does not bid.
 
 ## Players and prices (`value.ts`, `draw.ts`, `data/README.md`)
@@ -29,6 +29,14 @@ Blank slate only; in a team story the league stays whole. The host picks one the
 - Every draw, new draw and hand-picked option stays inside the theme. Worth, form and "among the best four" keep speaking of the whole league.
 - `THEMES=1 npm run simulate` plays every theme.
 
+## Squad rating (`rating.ts`)
+- Points per 100 possessions better than an average NBA team: `1.11 + 3.32 × starters' average impact + 1.55 × bench average impact − fit cost`, shown as a record over 82 games.
+- Fit cost: playmaking (assist shares of the five under 65 or over 95, 1.56 per ten) and star overlap (second scorer above 1.5, 1.09 per point), at most 3 together; no shooter 0.5, no shot blocker 0.5. Fit never adds anything.
+- An unknown player gets his impact from his worth and the skills of his position. A changed worth moves the impact of a known one.
+- Final score: the best rating gets 75, every point behind costs 10. A vote is worth 25 divided by the votes one could get. So all votes together overturn a lead of up to 2.5. Two managers: no vote, the rating is the whole score.
+- "Most improved" stories count the rating minus 60% of the rating the team came with.
+- During the auction everybody sees the four checks of the own five and what the player on the clock would do to it. Skill marks are public, the rating is not.
+
 ## Team stories (`clubs.ts`)
 The rebuild (Kings), title race, the verdict (Clippers), fallen giant (Bucks), last dance (Warriors), underdogs, your own story. A manager starts with a real team and the room its payroll leaves under the second apron, plus or minus the story's money.
 1. A front office card for everybody.
@@ -40,7 +48,7 @@ The rebuild (Kings), title race, the verdict (Clippers), fallen giant (Bucks), l
 7. The bench auction, the show, the vote.
 
 ## What a browser may never see
-Hidden last options, the queue, sealed bids, a rival's plan, pick or budget (unless the house rule shows budgets), who else could be on offer, when the finance card comes, the strength before the end, tokens. `test/online.mjs` checks every view.
+Hidden last options, the queue, sealed bids, a rival's plan, pick or budget (unless the house rule shows budgets), who else could be on offer, when the finance card comes, the squad rating before the vote is over, tokens. `test/online.mjs` checks every view.
 
 ## Server
 `room-core.ts` is pure, `worker.ts` is Cloudflare: one Durable Object per room, alarms at `nextAt(game)`, one save per change, rooms live 24 h. Everything from a client is hostile. `now` is read before anything is awaited. The game pauses when no person is online. The list has its own storage key and is never sent as a whole, except to the owner who edits it.
