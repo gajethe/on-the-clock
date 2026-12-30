@@ -1,0 +1,51 @@
+# On the Clock: rules contract
+
+An online NBA auction for 2 to 4 friends. `src/shared/` holds all rules and is pure. Short, plain code. Never put a secret or a personal name in the code.
+
+## The game
+- Five starters: PG, SG, SF, PF, C. Bench of 0, 3 (guard, wing, big) or 5 (two free seats more; default).
+- Bids go up in steps of $2m and every price is even. Quick buttons: +2, +4, +10.
+- **Classic**: 30 s, +5 s when a bid comes under the last 10 s. **Nail-Biter**: the price drops $2m at a time, the first press buys.
+- The first press or the last bid is **final**. No card may block a rival or take a player he has bought.
+- Winner: the friends vote (not for your own team, watchers count). Level votes: team strength, or the bigger step forward in some stories.
+- Host: the computer, or the room owner, who then does not bid.
+
+## Players and prices (`value.ts`, `draw.ts`, `data/README.md`)
+- **Worth** comes from four seasons, the newest heaviest. Class goes before form: a hot start can not lift a role player over a star, and an injury does not sink one.
+- **Form mark**: hot, cold, steady, few minutes, out. It is shown to everybody; it only says how this season compares with his own past.
+- Bids open at about 60% of the worth. Nail-Biter starts above the worth and stops at the last option price.
+- Worth, not salary, sets the price. Salary is shown, and counts when a team trades a player away.
+- House rule, off by default: players of big markets open a tenth higher.
+- Every position in a blank slate has as many options as managers; one is a hidden **last option** at $4m for whoever is left without a player.
+
+## Blank slate
+Everybody has $164m and an empty roster. Study the pool, then one player after the other, drawn position first. `need` keeps money back for every open place. The bench comes after all fives are full: a shorter clock and cheaper players.
+
+### Themes of the player pool (`themes.ts`)
+Blank slate only; in a team story the league stays whole. The host picks one theme in the lobby, and everybody sees its name and its teams there and on the study screen.
+- Whole league: the usual mix (default), pot luck (draws from the whole depth), superstars only (lots of the starting five come from the best eight of a position; bench and last options from everybody), 24 and under, 31 and over.
+- Conferences and the six divisions. Playoff contenders (top six of each conference) and lottery teams (ten worst records) are fixed lists from the standings of 30 December 2026. Large and small markets follow the Nielsen TV ranking of 2026-27.
+- Pick the teams: any teams from the list. The game refuses to start when a position has too few players; below one team per manager the bench auction gets shorter.
+- Every draw, new draw and hand-picked option stays inside the theme. Worth, form and "among the best four" keep speaking of the whole league.
+- `THEMES=1 npm run simulate` plays every theme.
+
+## Team stories (`clubs.ts`)
+The rebuild (Kings), title race, the verdict (Clippers), fallen giant (Bucks), last dance (Warriors), underdogs, your own story. A manager starts with a real team and the room its payroll leaves under the second apron, plus or minus the story's money.
+1. A front office card for everybody.
+2. The five positions in random order. In secret: keep him, trade him and sign a new one, or trade him and let the bench step in (blind: he is not told who).
+3. Then as many options as managers are shown. Everybody with the place open picks one in secret. Alone on a player: his at the opening price. Same pick: a bidding war between them only. Who lost picks again from the rest.
+4. No weak last options here. The best of a position open above their worth. A famous team is offered better players, and a superstar only comes up when somebody could pay for him.
+5. The finance card comes once after 1 or 2 positions and again near the end (`cardsAt`, in no view).
+6. The spare players, line by line; the bank trades for whoever is in debt; a last call for places still open; then somebody from the G League.
+7. The bench auction, the show, the vote.
+
+## What a browser may never see
+Hidden last options, the queue, sealed bids, a rival's plan, pick or budget (unless the house rule shows budgets), who else could be on offer, when the finance card comes, the strength before the end, tokens. `test/online.mjs` checks every view.
+
+## Server
+`room-core.ts` is pure, `worker.ts` is Cloudflare: one Durable Object per room, alarms at `nextAt(game)`, one save per change, rooms live 24 h. Everything from a client is hostile. `now` is read before anything is awaited. The game pauses when no person is online. The list has its own storage key and is never sent as a whole, except to the owner who edits it.
+
+## The look
+A team's draft room, late at night: dark walls, a steel board with printed name strips, a half court of maple, and the shot clock. The clock is the only thing that glows and the only bright colour (`--lamp`). Time is white and turns red in the last five seconds. Barlow Condensed for names and headings, Barlow for the rest. No gradients, no glows, no emoji except reactions, no league logos and no official photos.
+Usable at 360×640, 44 px targets, 4.5:1 contrast, keys on a PC (space buys, 1 2 3 bid, P passes), reduced motion respected. `test/ui.mjs` checks this.
+Copy: dry, short, a bit cheeky, never explaining the interface.
