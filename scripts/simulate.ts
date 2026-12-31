@@ -5,9 +5,9 @@ import { SCENARIO, clubsFor, clubsOf } from '../src/shared/clubs'
 import { DEFAULT_SETTINGS, isPlace, THEME_IDS, type Settings } from '../src/shared/types'
 const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 }
 // THEMES=1 npm run simulate: every theme of the blank auction
-const themes = process.env.THEMES ? THEME_IDS : (['mix'] as const)
+const themes = process.env.THEMES ? (process.env.THEMES === '1' ? THEME_IDS : process.env.THEMES.split(',') as typeof THEME_IDS[number][]) : (['mix'] as const)
 for (const theme of themes) {
-  for (const id of themes.length > 1 ? ['blank'] as const : ['blank', 'rebuild', 'race', 'verdict', 'giant', 'dance', 'underdog'] as const) for (const mode of ['classic', 'nailbiter'] as const) for (const n of themes.length > 1 ? [2, 4] : id === 'blank' ? [2, 3, 4] : [3]) {
+  for (const id of process.env.THEMES ? ['blank'] as const : ['blank', 'rebuild', 'race', 'verdict', 'giant', 'dance', 'underdog'] as const) for (const mode of ['classic', 'nailbiter'] as const) for (const n of process.env.THEMES ? [2, 4] : id === 'blank' ? [2, 3, 4] : [3]) {
     const N = 80, t = { min: 0, lots: 0, unsold: 0, open: 0, left: 0, dear: 0, last: 0, kid: 0, up: 0, start: 0, sold: 0, bought: 0, benchPrice: 0, benchN: 0, neg: 0 }, wins = Array(n).fill(0), prices: string[] = []
     for (let k = 0; k < N; k++) {
       const s: Settings = { ...DEFAULT_SETTINGS, ...SCENARIO[id].set, scenario: id, mode, theme, teams: theme === 'own' ? ['Los Angeles Lakers', 'Boston Celtics'] : [] }, clubs = id === 'blank' ? [] : clubsFor(id, clubsOf(STARTER, s, STARTER_INFOS), n), rng = seeded(k * 7 + n)

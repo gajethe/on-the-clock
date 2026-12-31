@@ -1,5 +1,7 @@
 // Themes of the blank auction: who is in the pool. A theme names teams, or it says something about the players.
 import { plain } from './clubs'
+import type { Good } from './draw'
+import { legendsFor } from './legends'
 import { asRanked } from './value'
 import { POSITIONS, type ListPlayer, type Settings, type ThemeId } from './types'
 
@@ -37,10 +39,13 @@ export const THEMES: Record<ThemeId, Theme> = {
     'New York Knicks', 'Brooklyn Nets', 'Los Angeles Lakers', 'Los Angeles Clippers', 'Chicago Bulls', 'Dallas Mavericks', 'Philadelphia 76ers', 'Houston Rockets', 'Atlanta Hawks', 'Washington Wizards', 'Boston Celtics', 'Golden State Warriors'] },
   small: { title: 'Small markets', line: 'The ten smallest TV markets with a team.', teams: [
     'Memphis Grizzlies', 'New Orleans Pelicans', 'Oklahoma City Thunder', 'Milwaukee Bucks', 'San Antonio Spurs', 'Utah Jazz', 'Indiana Pacers', 'Charlotte Hornets', 'Portland Trail Blazers', 'Cleveland Cavaliers'] },
+  legends: { title: 'All-time greats', line: 'A hundred retired legends, each in his best three years. Today\'s league fills the bench and the last options.' },
+  both: { title: 'Then and now', line: 'Half legends, half today. Settle it at last.' },
   own: { title: 'Pick the teams', line: 'Any teams you like. Take at least as many teams as managers, or the bench runs short.' },
 }
 export const THEME_GROUPS: readonly (readonly [string, readonly ThemeId[]])[] = [
   ['Whole league', ['mix', 'random', 'top', 'young', 'old']],
+  ['Legends', ['legends', 'both']],
   ['Conferences', ['west', 'east']],
   ['Divisions', ['pacific', 'northwest', 'southwest', 'atlantic', 'central', 'southeast']],
   ['Teams', ['contenders', 'lottery', 'big', 'small', 'own']],
@@ -53,13 +58,17 @@ export const nick = (team: string) => /trail blazers$/i.test(team) ? 'Trail Blaz
 
 /** The players of the theme. Goes in and comes out ranked, so that "among the best four" keeps speaking of the league. */
 export function themed(list: readonly ListPlayer[], s: Settings): ListPlayer[] {
+  const t = themeOf(s)
+  if (t === 'legends' || t === 'both') return asRanked([...list, ...legendsFor(list)])
   const teams = teamsOf(s), who = THEMES[themeOf(s)].who, names = teams && new Set(teams.map(plain))
   return asRanked(list.filter(p => (!names || names.has(plain(p.club))) && (!who || who(p))))
 }
 const STARS = 8
 /** Who may be put on sale for the starting five, and how deep into the pool the draw goes. */
-export function goodFor(list: readonly ListPlayer[], s: Settings): { ok: (p: ListPlayer) => boolean; deep: boolean } {
+export function goodFor(list: readonly ListPlayer[], s: Settings): Good {
   const t = themeOf(s)
+  if (t === 'legends') return { ok: p => !!p.legend, deep: true }
+  if (t === 'both') return { ok: () => true, deep: false, half: p => !!p.legend }
   if (t !== 'top') return { ok: () => true, deep: t === 'random' }
   const best = new Set(POSITIONS.flatMap(pos => list.filter(p => p.position === pos).sort((a, b) => b.value - a.value).slice(0, STARS)).map(p => p.name))
   return { ok: p => best.has(p.name), deep: false }

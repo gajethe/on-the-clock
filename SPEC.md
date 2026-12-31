@@ -27,6 +27,7 @@ Everybody has $164m and an empty roster. Study the pool, then one player after t
 Blank slate only; in a team story the league stays whole. The host picks one theme in the lobby, and everybody sees its name and its teams there and on the study screen.
 - Whole league: the usual mix (default), pot luck (draws from the whole depth), superstars only (lots of the starting five come from the best eight of a position; bench and last options from everybody), 24 and under, 31 and over.
 - Conferences and the six divisions. Playoff contenders (top six of each conference) and lottery teams (ten worst records) are fixed lists from the standings of 30 December 2026. Large and small markets follow the Nielsen TV ranking of 2026-27.
+- Legends (`legends.ts`): all-time greats (a hundred retired greats, rated by their best three seasons in a row, for the starting five; bench and last options from today) and then and now (half legends, half today).
 - Pick the teams: any teams from the list. The game refuses to start when a position has too few players; below one team per manager the bench auction gets shorter.
 - Every draw, new draw and hand-picked option stays inside the theme. Worth, form and "among the best four" keep speaking of the whole league.
 - `THEMES=1 npm run simulate` plays every theme.

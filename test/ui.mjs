@@ -288,6 +288,11 @@ const openStory = async p => { await p.click('[aria-label=Story] >> text=Change'
 const openEditor = async p => { await p.click('text=Edit, add or remove players'); await p.waitForSelector('.sheet .prow') }
 const SCENES = [
   { name: 'home', home: true },
+  { name: 'legend-study', until: 'study', settings: { theme: 'legends' } },
+  { name: 'legend-both', until: 'study', settings: { theme: 'both' } },
+  { name: 'legend-lot', until: 'lead', managers: 4, settings: { theme: 'legends' } },
+  { name: 'legend-sheet', until: 'study', managers: 4, settings: { theme: 'legends' }, after: async p => { await p.click('.catalogue button.prow >> nth=1'); await p.waitForSelector('.sheet'); await p.locator('text=/A bar is his place/').first().scrollIntoViewIfNeeded(); await p.waitForTimeout(300) } },
+  { name: 'legend-themes', after: async p => { await p.locator('[aria-label="Player pool"]').getByText('Change').click(); await p.locator('text=All-time greats').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) } },
   { name: 'home-groups', home: true, groups: true },
   { name: 'group', home: true, path: '/g/ABCDEFGH', groups: true },
   { name: 'group-more', home: true, path: '/g/ABCDEFGH', groups: true, after: async p => { await p.click('.past summary >> nth=1'); await p.click('.manage summary'); await p.locator('.past[open]').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) } },

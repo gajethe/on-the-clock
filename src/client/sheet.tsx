@@ -74,7 +74,7 @@ export function Details({ id, g, me, send, bottom, onClose }: { id: string; g: G
   const slot = starter ?? p.slot, d = detailOf(p)
   const facts: [string, string | undefined][] = [
     ['Position', slotName((p.position ?? slot) as Position)],
-    ['Age', p.age === undefined ? undefined : String(p.age)],
+    [p.legend ? 'Age in those years' : 'Age', p.age === undefined ? undefined : String(p.age)],
     ['Good at', marksLine(p) || undefined],
     ['Last option price', p.last ? money(feeAt(p.slot, g.settings)) : undefined],
     [market ? 'A trade frees' : 'If you replace him', mine && (market || !!place) ? money(priceOf(p, g.settings, market)) : undefined],
@@ -95,7 +95,8 @@ export function Details({ id, g, me, send, bottom, onClose }: { id: string; g: G
         <Face p={p} numbered />
         <div>
           <p>{[p.number !== undefined && `No. ${p.number}`, p.club, p.country].filter(Boolean).join(', ')}</p>
-          {p.top && <p><b>One of the best four</b> at his position</p>}
+          {p.legend && <p><b>Legend</b>, {p.legend}</p>}
+          {p.top && <p><b>One of the best four</b> {p.legend ? 'legends ' : ''}at his position</p>}
           {p.form && <p><FormMark f={p.form} /> <span class="muted">{FORM_TEXT[p.form]}</span></p>}
           {p.award && <p class="award">{awardLine(p.award)}</p>}
           {photoOf(p) === null && !p.name && <p class="muted">He stays hidden until somebody has to take him.</p>}

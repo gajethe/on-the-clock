@@ -39,13 +39,21 @@ export function pickGood(pool: readonly Rated[], last: Rated, goods: number, rng
   if (gems.length && rng() < GEM_CHANCE) top[Math.floor(rng() * goods)] = shuffle(gems, rng)[0]!
   return top
 }
+/** Who may be put on sale for the starting five. `half` = every second one comes from these, the others from the rest. */
+export interface Good { ok: (p: ListPlayer) => boolean; deep: boolean; half?: (p: ListPlayer) => boolean }
+export function pickFor(pool: readonly Rated[], last: Rated, goods: number, rng: Rng, good: Good): Rated[] {
+  if (!good.half) return pickGood(pool, last, goods, rng, good.deep)
+  const a = pool.filter(x => good.half!(x.p)), b = pool.filter(x => !good.half!(x.p) && x !== last)
+  const want = goods % 2 && rng() < .5 ? (goods + 1) / 2 : Math.floor(goods / 2), n = Math.min(a.length, Math.max(want, goods - b.length))
+  return shuffle([...(n ? pickGood(a, last, n, rng, true) : []), ...(goods - n ? pickGood(b, last, goods - n, rng) : [])], rng)
+}
 const KID: Record<Place, [Position, string]> = { BGU: ['SG', 'guard'], BWI: ['SF', 'wing'], BBI: ['PF', 'big'], BF1: ['SF', 'forward'], BF2: ['SG', 'guard'] }
 /** The team of everybody who is called up because nobody else is left. */
 export const CALLUP = 'G League'
 export const academy = (slot: Slot): ListPlayer => ({ name: `Two-way ${isPlace(slot) ? KID[slot][1] : POSITION_NAME[slot].toLowerCase()}`, position: isPlace(slot) ? KID[slot][0] : slot, club: CALLUP, colors: ['#8a8f98', '#ffffff'], value: 2, salary: 2, age: 22 })
 
 /** `goods` players to auction and `lasts` last options for every position. Prices are set later. */
-export function drawPlayers(list: readonly ListPlayer[], goods: number, lasts: number, rng: Rng, good: { ok: (p: ListPlayer) => boolean; deep: boolean } = { ok: () => true, deep: false }): Player[] {
+export function drawPlayers(list: readonly ListPlayer[], goods: number, lasts: number, rng: Rng, good: Good = { ok: () => true, deep: false }): Player[] {
   const problems = listProblems(list, goods + (lasts === 1 ? 1 : 0))
   if (problems.length) throw new Error(problems.join('. '))
   const rated = shuffle(ranked(list), rng).map(p => ({ p, s: strength(p) }))
@@ -63,7 +71,7 @@ export function drawPlayers(list: readonly ListPlayer[], goods: number, lasts: n
     }
     const top = [...bad].sort((a, b) => b.s - a.s)[0] ?? { p: academy(slot), s: 0 }   // no last option: everybody on offer is worth something
     const fine = pool.filter(x => good.ok(x.p))
-    for (const x of pickGood(fine.length >= goods ? fine : pool, top, goods, rng, good.deep)) add(x, slot, false)
+    for (const x of pickFor(fine.length >= goods ? fine : pool, top, goods, rng, good)) add(x, slot, false)
     for (const x of bad) add(x, slot, true)
   }
   // Ids must not tell which one is the last option.

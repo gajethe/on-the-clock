@@ -21,3 +21,9 @@ otherwise the newest season that has them. `p_` columns are places from 0 to 99 
 A bar is half the number per game and half the rate per minute or chance. Shooting is true shooting and threes per 36 minutes.
 
 After a change: `npm run players`.
+
+`legends-2026-12-31.csv` holds a hundred retired greats, twenty per position. The names were picked by hand from the best rated and the best known.
+Each is rated by his best three seasons in a row with the same formula as today's players: impact against the league of his own time, pulled to average
+for few minutes, times his minutes, up to 10% more for the highest awards in those years. Bars are his places among the players of his position in those seasons.
+Before 1980 nobody shot threes, so shooting is true shooting and free throws there. Russell, Chamberlain, West and Robertson played before steals, blocks and
+box plus-minus were counted: their impact is worked out from what was counted (fitted on 1974 to 1985), plus our own estimate for defence, and marked as an estimate.

@@ -1,6 +1,6 @@
 import { createContext } from 'preact'
 import { useContext, useState } from 'preact/hooks'
-import { isPlace, type Form, type PublicPlayer, type SeasonForm, type Slot } from '../shared/types'
+import { isPlace, type Form, type PublicPlayer, type SeasonForm, type Slot, type Stats } from '../shared/types'
 import { marksLine } from './fit'
 import { detailOf, percents, Skills } from './stats'
 import { money, slotWord } from './lib'
@@ -113,9 +113,11 @@ export const formWord = (f: Form | SeasonForm) => FORM[f][0]
 /** This season against his own last three. */
 export const FormMark = ({ f }: { f: Form | SeasonForm }) => <span class={'form ' + f}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d={FORM[f][1]} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>{FORM[f][0]}</span>
 
+/** A legend is judged by his three seasons together. */
+const together = (all: Stats[]) => { const n = all.reduce((x, s) => x + (s.games ?? 0), 0), of = (k: 'pts' | 'reb' | 'ast') => all.reduce((x, s) => x + (s[k] ?? 0) * (s.games ?? 0), 0) / n; return { pts: of('pts'), reb: of('reb'), ast: of('ast') } }
 /** Only known numbers of the newest season. 0 is a real number. */
 export function season(p: PublicPlayer): [string, string][] {
-  const s = p.seasons?.[0], out: [string, string][] = []
+  const s = p.legend ? together(p.seasons!) : p.seasons?.[0], out: [string, string][] = []
   const add = (label: string, v: number | undefined) => { if (v !== undefined) out.push([label, v.toFixed(1)]) }
   add('Points', s?.pts); add('Rebounds', s?.reb); add('Assists', s?.ast)
   return out
@@ -164,9 +166,9 @@ export function Ticket({ p, head, note, stamp, flip }: { p: PublicPlayer; head: 
         {stamp && <span class="stamp">Signed</span>}
       </span>
       <span class="ticket-text">
-        <span class="what">{[slotName(p.slot), p.top && 'among the best four', extra && `${extra[0]!.toLowerCase()}${extra.slice(1)}`].filter(Boolean).join(', ')}</span>
+        <span class="what">{[slotName(p.slot), p.legend && 'legend', p.top && 'among the best four', extra && `${extra[0]!.toLowerCase()}${extra.slice(1)}`].filter(Boolean).join(', ')}</span>
         <span class={'tname' + (name.length > 15 ? ' long' : '')}>{name}</span>
-        <span class="from">{[p.club, p.age !== undefined && `age ${p.age}`].filter(Boolean).join(', ')}{p.form && <FormMark f={p.form} />}</span>
+        <span class="from">{[p.club, p.legend ?? (p.age !== undefined && `age ${p.age}`)].filter(Boolean).join(', ')}{p.form && <FormMark f={p.form} />}</span>
         {marksLine(p) && <span class="good">{marksLine(p)}</span>}
         {p.award && <span class="award">{awardLine(p.award)}</span>}
         {note && <span class="note">{note}</span>}

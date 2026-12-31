@@ -25,6 +25,7 @@ export function Skills({ d }: { d: Detail }) {
 export function KeyNumbers({ d }: { d: Detail }) {
   return <ul class="keys">{KEY.map(([name, say], i) => { const k = d.keys[i]; return k && <li key={name}><span class="grow">{name}</span><b>{say(k[0], d)}</b><Bar v={k[1]} /><i>{k[1]}</i></li> })}</ul>
 }
-export const barsNote = (p: PublicPlayer, d: Detail) => `Season ${d.season}, ${d.minutes} minutes. A bar is his place from 0 to 99 among all ${p.position ? `${POSITION_NAME[p.position].toLowerCase()}s` : 'players at his position'} in the league.`
+const NO_COUNT = ' Nobody counted steals and blocks then, so those two are our own estimate, and so is a part of his worth.'
+export const barsNote = (p: PublicPlayer, d: Detail) => p.legend ? `His best three years in a row, ${p.legend}: ${d.minutes.toLocaleString('en-US')} minutes. A bar is his place from 0 to 99 among the ${POSITION_NAME[p.position!].toLowerCase()}s of his own time.${p.estimated ? NO_COUNT : ''}` : `Season ${d.season}, ${d.minutes} minutes. A bar is his place from 0 to 99 among all ${p.position ? `${POSITION_NAME[p.position].toLowerCase()}s` : 'players at his position'} in the league.`
 /** Shooting percentages for the row of figures. */
 export const percents = (d: Detail | undefined): [string, string][] => d ? (['Shots', 'Threes', 'Free throws'] as const).flatMap((k, i) => d.pct[i] === undefined ? [] : [[k, `${d.pct[i]!.toFixed(0)}%`] as [string, string]]) : []

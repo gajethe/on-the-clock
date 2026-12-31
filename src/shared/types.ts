@@ -30,6 +30,7 @@ export interface ListPlayer {
   startingPrice?: number       // replaces the calculated opening price
   photo?: string               // https URL, or a small data:image URI
   number?: number              // jersey number
+  legend?: string              // a retired great: the years he is rated by, "1987 to 1990". Never imported.
   form?: Form                  // this season against his own last three
   seasons?: Stats[]            // up to four, newest first
   gem?: Gem
@@ -49,7 +50,7 @@ export interface ClubInfo { club: string; payroll?: number }
 export const SCENARIOS = ['blank', 'rebuild', 'race', 'verdict', 'giant', 'dance', 'underdog', 'custom'] as const
 export type ScenarioId = typeof SCENARIOS[number]
 /** Who is in the pool of a blank auction. See themes.ts. */
-export const THEME_IDS = ['mix', 'random', 'top', 'young', 'old', 'west', 'east', 'atlantic', 'central', 'southeast', 'northwest', 'pacific', 'southwest', 'contenders', 'lottery', 'big', 'small', 'own'] as const
+export const THEME_IDS = ['mix', 'random', 'top', 'young', 'old', 'west', 'east', 'atlantic', 'central', 'southeast', 'northwest', 'pacific', 'southwest', 'contenders', 'lottery', 'big', 'small', 'own', 'legends', 'both'] as const
 export type ThemeId = typeof THEME_IDS[number]
 export const MAX_TEAMS = 30
 export interface Settings {

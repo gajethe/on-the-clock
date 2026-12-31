@@ -41,6 +41,16 @@ const [dh, ...dl] = readFileSync('data/details-2026-12-30.csv', 'utf8').trim().s
 const KEYS = ['pts', 'usage', 'ts', 'threes', 'ft', 'ast', 'tov', 'reb', 'stl', 'blk', 'off', 'def'], BARS = ['b_scoring', 'b_shooting', 'b_playmaking', 'b_rebounding', 'b_steals', 'b_blocks']
 const detail = dl.map(l => Object.fromEntries(cells(l).map((v, i) => [dk[i], v]))).map(r =>
   [r.name, r.season, r.minutes, [r.fg, r.p3, r.ft_known === '1' ? r.ft : ''].join(','), BARS.map(k => r[k]).join(','), KEYS.map(k => k === 'ft' && r.ft_known === '0' ? '' : `${r[k]}:${r['p_' + k]}`).join(',')].join('|'))
+// The legends, from data/legends-2026-12-31.csv. Their bars go to the same list as everybody's.
+const [lh, ...ll] = readFileSync('data/legends-2026-12-31.csv', 'utf8').trim().split(/\r?\n/), lk = cells(lh)
+const greats = ll.map(l => Object.fromEntries(cells(l).map((v, i) => [lk[i], v]))), season = y => `${y - 1}-${String(y).slice(-2)}`
+detail.push(...greats.map(r => [r.name, `${season(+r.first)} to ${season(+r.last)}`, r.minutes, r.pct, r.bars, r.keys].join('|')))
+writeFileSync('src/shared/greats.ts', `// Made by scripts/players.mjs from data/. Do not edit.
+// position|name|team|colours|worth|age|first and last season|own estimate|awards|seasons, newest first: games,minutes,points,rebounds,assists,steals,blocks,impact|level,playmaking,scoring,shooter,shot blocking
+export const ROWS = \`
+${greats.map(r => [r.position, r.name, r.team, r.colors, r.worth, r.age, `${r.first} ${r.last}`, r.estimated ? 1 : 0, r.awards, r.seasons, [r.level, r.playmaking, r.scoring, r.shooter === 'yes' ? 1 : 0, r.block].join(',')].join('|')).join('\n')}
+\`
+`)
 writeFileSync('src/client/details.ts', `// Made by scripts/players.mjs from data/. Do not edit.
 // name|season|minutes|field goals, threes, free throws in percent|bars, 0 to 99 in his position|${KEYS.join(', ')}, each with his place
 export const ROWS = \`
@@ -48,3 +58,4 @@ ${detail.join('\n')}
 \`
 `)
 console.log(detail.length, 'with details')
+console.log(greats.length, 'legends')

@@ -1,7 +1,8 @@
 // The room owner changes who is on offer, before the first player. There are never fewer options than the game needs.
 import { goodsFor, marketOf, plain, plays } from './clubs'
-import { academy, CALLUP, benchPool, CHEAP, pickGood, pickLast, shuffle, type Rated, type Rng } from './draw'
+import { academy, CALLUP, benchPool, CHEAP, pickFor, pickGood, pickLast, shuffle, type Rated, type Rng } from './draw'
 import { drawAll, price, tick, withClubs } from './game'
+import { LEGENDS } from './legends'
 import { goodFor, themed } from './themes'
 import { isPlace, type GameState, type ListPlayer, type OptionRow, type Player, type Slot } from './types'
 import { promise, strength, ranked } from './value'
@@ -20,7 +21,7 @@ export const canChange = (g: Pick<GameState, 'phase' | 'results' | 'returned' | 
 
 /** Who could come in for this position: not in the draw yet, not at one of the clubs in play. `at` is his place in the room's list. */
 function pool(g: GameState, list: readonly ListPlayer[], slot: Slot): (Rated & { at: number })[] {
-  const taken = new Set(onOffer(g).flatMap(keys)), all = market(g, list), at = new Map(ranked(list).map((p, i) => [p, i]))
+  const taken = new Set(onOffer(g).flatMap(keys)), all = market(g, list), at = new Map([...ranked(list), ...LEGENDS].map((p, i) => [p, i]))
   return ranked(all).map((p, i) => ({ p, s: strength(p), at: at.get(all[i]!)! })).filter(x => plays(x.p, slot) && !keys(x.p).some(k => taken.has(k)))
 }
 export function optionsFor(g: GameState, list: readonly ListPlayer[], slot: Slot): OptionRow[] {
@@ -55,7 +56,8 @@ const rate = (list: readonly ListPlayer[], p: ListPlayer): Rated => { const x = 
 function anybody(g: GameState, list: readonly ListPlayer[], slot: Slot, n: number, rng: Rng): Rated[] | null {
   const free = pool(g, list, slot), theme = goodFor(market(g, list), g.settings), good = free.filter(x => x.p.value >= CHEAP && (isPlace(slot) || theme.ok(x.p)))
   if (free.length < n) return null
-  return pickGood(isPlace(slot) ? benchPool(free, onOffer(g), slot, n) : good.length >= n ? good : free, { p: academy(slot), s: 0 }, n, rng, theme.deep)
+  const none = { p: academy(slot), s: 0 }
+  return isPlace(slot) ? pickGood(benchPool(free, onOffer(g), slot, n), none, n, rng) : pickFor(good.length >= n ? good : free, none, n, rng, theme)
 }
 const NOBODY = 'The player list has nobody else for this position.'
 
