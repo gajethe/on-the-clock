@@ -1,6 +1,6 @@
 // The built-in player list: 30 teams, December 2026. An imported list replaces it.
 import { PRIZES, ROWS } from './squads'
-import { plain } from './clubs'
+import { plain } from './names'
 import type { ClubInfo, Form, ListPlayer, Position, Stats } from './types'
 
 const YEARS = ['2026-27', '2025-26', '2024-25', '2023-24']

@@ -161,7 +161,7 @@ export function Market(t: Play & { wide: boolean }) {
   const m = g.managers.find(x => x.id === room.you)
   const picker = !!m && sale.picking && !bench && !m.team[slot as Position] && !sale.out.includes(m.id)
   const top = useRef<HTMLElement>(null)
-  useEffect(() => { play(sale.open ? 'bid' : 'sold'); top.current?.scrollTo(0, 0) }, [slot, sale.open])
+  useEffect(() => { play(sale.open ? 'bid' : 'hammer'); top.current?.scrollTo(0, 0) }, [slot, sale.open])
 
   const nth = sale.call ? 'Last call' : bench ? 'Bench' : `Position ${sale.past.length + 1} of ${POSITIONS.length}`
   const what = bench ? `Spare ${LINES[slot]}` : slotName(slot)

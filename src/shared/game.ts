@@ -4,11 +4,13 @@ import {
   type Place, type Player, type Position, type PublicPlayer, type Result, type Sale, type Settings, type Signing, type Slot,
 } from './types'
 import { draw, earns, type Effect, type Target } from './cards'
-import { fitSoFar, rate, RATING, ratingPoints, VOTES, type Rating } from './rating'
+import { fitSoFar, RATING, ratingPoints, VOTES } from './rating'
+import { countVotes, finishSeason, nextBot, nextNight, openWindow, ratingOf, runBot, startPlayoffs, startSeason, trade } from './midseason'
+import { seenAt } from './season'
 import { goodFor, themed } from './themes'
-import { fameOf, fits, goodsFor, makeSquad, poolFor, marketOf, seat, startMoney, suits } from './clubs'
+import { fameOf, fits, goodsFor, headStarts, makeSquad, poolFor, marketOf, seat, startMoney, suits } from './clubs'
 import { academy, drawBench, drawPlayers, shuffle, type Rng } from './draw'
-import { feeAt, lateOffer, offerFor, promise, setBenchPrices, setLotPrices, setPrices, even, ranked } from './value'
+import { feeAt, lateOffer, offerFor, promise, strength, setBenchPrices, setLotPrices, setPrices, even, ranked } from './value'
 
 /** How much of the old team counts against you when progress is judged. Measured: rich and poor clubs then win about equally often. */
 const IMPROVED = .6
@@ -19,10 +21,10 @@ export const CARDS_MS = 25_000
 /** The selling rounds: the starting five in a random order, then the spare players line by line, also in a random order. */
 export const SALES: readonly Slot[] = [...POSITIONS, 'BGU', 'BWI', 'BBI']
 export const SOLD_SHOWN = 5000, SHOWN_AT_LEAST = 4000
-export const COUNTDOWN = 3000, WHEEL = 4000, SOLD = 4500, FLOOR_WAIT = 3000, SHOW = 60_000, VOTE = 90_000
+export const COUNTDOWN = 3000, WHEEL = 4000, SOLD = 5500, FLOOR_WAIT = 3000, SHOW = 60_000, VOTE = 90_000
 export const LATE = 10_000, EXTRA = 5000, STEP = 2, DROP = 2, MAX_FALL = 45_000, REPLAY = 1500
 
-const WAITS: string[] = ['cards', 'market', 'study', 'teams', 'show']
+const WAITS: string[] = ['cards', 'market', 'study', 'teams', 'show', 'half', 'trade', 'season']
 
 export const playerOf = (g: { players: Player[] }, id: string) => g.players.find(p => p.id === id)!
 export const managerOf = (g: { managers: Manager[] }, id: string) => g.managers.find(m => m.id === id)
@@ -48,8 +50,17 @@ function drawCover(bench: Player[], rng: Rng): Manager['cover'] {
   }
   return out
 }
+/** Who may come on the market at midseason: for every position two of the best, three good ones and three for little money. */
+function drawReserve(list: readonly ListPlayer[], who: { club?: string }[], s: Settings, rng: Rng): Player[] {
+  const clubs = s.scenario !== 'blank', all = marketOf(ranked(list), clubs ? who.map(w => w.club!) : []), pool = clubs ? all : themed(all, s), out: ListPlayer[] = []
+  for (const pos of POSITIONS) {
+    const here = pool.filter(p => p.position === pos && p.value >= 7).sort((a, b) => b.value - a.value), some = (a: number, b: number, n: number) => shuffle(here.slice(a, b), rng).slice(0, n)
+    out.push(...some(0, 8, 2), ...some(8, 24, 3), ...some(24, 48, 3))
+  }
+  return shuffle(out, rng).map(p => ({ ...p, id: '', slot: p.position, last: false, midseason: true, strength: promise(p), asking: strength(p), fair: Math.max(s.lastFee, even(strength(p))), start: 0 }))
+}
 export function newGame(who: Entrant[], list: readonly ListPlayer[], settings: Settings, now: number, rng: Rng, infos: readonly ClubInfo[] = []): GameState {
-  const clubs = settings.scenario !== 'blank', money = startMoney(who, list, settings, infos)
+  const clubs = settings.scenario !== 'blank', money = startMoney(who, list, settings, infos), heads = headStarts(who, list, settings, infos)
   const squads = who.map(w => clubs ? makeSquad(list, w.club!, w.id) : null)
   const players = drawAll(list, who, settings, rng)
   const taste: Record<string, number> = {}
@@ -61,11 +72,11 @@ export function newGame(who: Entrant[], list: readonly ListPlayer[], settings: S
     managers: who.map((w, i) => ({
       id: w.id, name: w.name, paddle: w.paddle, bot: w.bot, money: money[i]!, startMoney: money[i]!, startStrength: 0,
       team: Object.fromEntries(Object.entries(squads[i]?.team ?? {}).map(([slot, playerId]) => [slot, { playerId, price: 0, how: 'squad' }])),
-      ...(clubs && { club: w.club!, fame: fameOf(list, w.club!) }), bench: squads[i]?.bench ?? [], cover: squads[i] ? drawCover(squads[i]!.players.filter(p => squads[i]!.bench.includes(p.id)), rng) : {}, subs: {}, keep: false, sold: [], plan: { sell: [], use: [] }, locked: [], minSales: Math.min(settings.minSales, settings.maxSales), maxSales: settings.maxSales, cards: [],
+      ...(clubs && { club: w.club!, fame: fameOf(list, w.club!) }), bench: squads[i]?.bench ?? [], cover: squads[i] ? drawCover(squads[i]!.players.filter(p => squads[i]!.bench.includes(p.id)), rng) : {}, subs: {}, keep: false, sold: [], plan: { sell: [], use: [] }, locked: [], head: heads[i]!, deals: [], minSales: Math.min(settings.minSales, settings.maxSales), maxSales: settings.maxSales, cards: [],
     })),
     players: [...players, ...squads.flatMap(q => q?.players ?? [])],
     queue: shuffle(players.filter(p => !p.last && !isPlace(p.slot)).map(p => p.id), rng), returned: [],
-    round: null, results: [], ready: [], votes: {}, crowd: {}, outcome: null, bot: null, taste, seq: 0, changes: 0,
+    round: null, results: [], ready: [], votes: {}, crowd: {}, outcome: null, bot: null, taste, season: null, window: null, reserve: settings.winner === 'playoffs' && settings.deals ? drawReserve(list, who, settings, rng) : [], seq: 0, changes: 0,
   }
   for (const m of g.managers) m.startStrength = teamStrength(g, { ...m, subs: benchOf(g, m) })
   if (settings.cards !== 'off') {
@@ -583,10 +594,19 @@ export function act(g: GameState, who: string, a: Action, now: number, rng: Rng,
       return null
     }
     case 'sub': {
-      if (!m || g.phase !== 'show') return 'Changes are possible before the vote.'
+      if (!m || (g.phase !== 'show' && g.phase !== 'trade')) return 'Changes are possible before the vote.'
       const error = swapIn(g, m, a.place, a.slot)
       if (!error) g.ready = g.ready.filter(x => x !== m.id)
       return error
+    }
+    case 'haggle': case 'land': case 'offer': case 'answer': return trade(g, m, a, now, rng)
+    case 'skip': {
+      if (!owner) return 'Only the room owner can skip.'
+      if (g.phase !== 'season' && g.phase !== 'playoffs') return 'There is nothing to skip.'
+      if (g.phase === 'season') startPlayoffs(g, now, rng)
+      g.season!.night = 99
+      finish(g)
+      return null
     }
     case 'vote': {
       if (g.phase !== 'vote') return 'Voting is not open.'
@@ -622,16 +642,18 @@ function resume(g: GameState, now: number) {
   g.pausedAt = null
   if (g.until !== null) g.until += d
   if (g.bot) g.bot.at += d
+  if (g.window) for (const b of g.window.bots) b.at += d
   if (g.round && !g.round.result) { g.round.opensAt += d; g.round.endsAt += d }
 }
 export const pause = (g: GameState, now: number) => { if (g.pausedAt === null && g.phase !== 'done') g.pausedAt = now }
-export { resume }
+export { resume, ratingOf }
 
 /** The next moment at which tick has something to do. */
 export function nextAt(g: GameState): number | null {
   if (g.pausedAt !== null || g.phase === 'done') return null
   if (g.phase === 'bidding') return Math.min(g.round!.endsAt, g.bot?.at ?? Infinity)
-  return g.until
+  const bot = nextBot(g)
+  return bot === Infinity ? g.until : Math.min(bot, g.until ?? Infinity)
 }
 
 export function tick(g: GameState, now: number, rng: Rng): boolean {
@@ -642,6 +664,7 @@ export function tick(g: GameState, now: number, rng: Rng): boolean {
 function step(g: GameState, now: number, rng: Rng): boolean {
   if (g.pausedAt !== null || g.phase === 'done') return false
   const waits = g.settings.host === 'owner' && WAITS.includes(g.phase)
+  if (g.phase === 'trade' && (g.until === null || nextBot(g) <= g.until) && runBot(g, now, rng)) return true
   if (g.phase !== 'bidding') {
     if (g.until === null || now < g.until) return false
     switch (g.phase) {
@@ -657,8 +680,19 @@ function step(g: GameState, now: number, rng: Rng): boolean {
       case 'teams': afterBreak(g, now, rng); if (waits && WAITS.includes(g.phase)) g.until = null; return true
       case 'wheel': g.phase = 'bidding'; g.until = null; return true
       case 'sold': enter(g, 'teams', g.settings.host === 'owner' ? null : now + g.settings.breakSec * 1000); return true
-      case 'show': startVote(g, now); return true
-      case 'vote': finish(g); return true
+      case 'show':
+        botSubs(g)
+        if (g.settings.winner === 'score') startVote(g, now); else startSeason(g, now, rng)
+        if (waits && WAITS.includes(g.phase)) g.until = null
+        return true
+      case 'half':
+        if (g.settings.deals && g.reserve.length) openWindow(g, now, rng); else startVote(g, now, rng)
+        if (waits && WAITS.includes(g.phase)) g.until = null
+        return true
+      case 'trade': g.window!.bots = []; g.window!.offers = []; botSubs(g); startVote(g, now, rng); if (waits && WAITS.includes(g.phase)) g.until = null; return true
+      case 'vote': if (g.season) { finishSeason(g, now, rng); if (g.settings.host === 'owner') g.until = null } else finish(g); return true
+      case 'season': startPlayoffs(g, now, rng); return true
+      case 'playoffs': if (!nextNight(g, now)) finish(g); return true
     }
     return false
   }
@@ -789,10 +823,6 @@ function botSealed(g: GameState, m: Manager) {
 }
 
 // ---------- the end ----------
-export function ratingOf(g: GameState, m: Pick<Manager, 'team' | 'subs'>): Rating {
-  const who = (x: Signing) => playerOf(g, x.playerId)
-  return rate(Object.fromEntries(Object.entries(m.team).map(([slot, x]) => [slot, who(x!)])), Object.values(m.subs).map(x => who(x!)), g.settings.bench)
-}
 export const teamStrength = (g: GameState, m: Pick<Manager, 'team' | 'subs'>): number => ratingOf(g, m).net
 /** A bench player and a starter change places. */
 function swapIn(g: GameState, m: Manager, place: Place, slot: Position): string | null {
@@ -810,21 +840,16 @@ function botSubs(g: GameState) {
   }
 }
 /** What the rating part looks at: the team, or how much better it became. */
-const merit = (g: GameState, m: Manager) => teamStrength(g, m) - (withClubs(g) && g.settings.judge === 'improved' ? m.startStrength * IMPROVED : 0)
-function startVote(g: GameState, now: number) {
-  botSubs(g)
+const merit = (g: GameState, m: Manager) => teamStrength(g, m) + m.head - (withClubs(g) && g.settings.judge === 'improved' ? m.startStrength * IMPROVED : 0)
+function startVote(g: GameState, now: number, rng?: Rng) {
   enter(g, 'vote', now + VOTE)
-  if (g.managers.length === 2) { finish(g); return }   // two votes would only cancel each other out
+  if (g.managers.length === 2) { if (g.season) finishSeason(g, now, rng!); else finish(g); return }   // two votes would only cancel each other out
   for (const m of g.managers) if (m.bot) g.votes[m.id] = g.managers.filter(x => x !== m).sort((a, b) => merit(g, b) - merit(g, a))[0]!.id
 }
 function finish(g: GameState) {
-  const votes = Object.fromEntries(g.managers.map(m => [m.id, 0])), rating = Object.fromEntries(g.managers.map(m => [m.id, ratingOf(g, m)]))
-  for (const [from, to] of Object.entries(g.votes)) if (from !== to) votes[to]!++
-  const crowd = g.managers.map(m => ({ id: m.id, n: Object.values(g.crowd).filter(x => x === m.id).length })).sort((a, b) => b.n - a.n)
-  const watched = g.managers.length > 2 && crowd[0]!.n > crowd[1]!.n
-  if (watched) votes[crowd[0]!.id]!++
+  const { votes, most } = countVotes(g), rating = Object.fromEntries(g.managers.map(m => [m.id, ratingOf(g, m)]))
   // Two managers cannot vote for each other in any useful way: then the rating is the whole score.
-  const vote = g.managers.length > 2, most = g.managers.length - 1 + (watched ? 1 : 0), best = Math.max(...g.managers.map(m => merit(g, m)))
+  const vote = g.managers.length > 2, best = Math.max(...g.managers.map(m => merit(g, m)))
   const points = Object.fromEntries(g.managers.map(m => {
     const r = ratingPoints(best - merit(g, m), vote ? RATING : 100), v = vote ? VOTES * votes[m.id]! / most : 0
     return [m.id, { rating: r, votes: v, total: r + v }]
@@ -832,14 +857,14 @@ function finish(g: GameState) {
   const order = [...g.managers].sort((a, b) => (Math.abs(points[b.id]!.total - points[a.id]!.total) > 1e-9 ? points[b.id]!.total - points[a.id]!.total : 0) || merit(g, b) - merit(g, a) || b.money - a.money)
   const [a, b] = order as [Manager, Manager]
   const by: Outcome['by'] = merit(g, a) < best ? 'votes' : points[a.id]!.total === points[b.id]!.total && merit(g, b) === best ? 'money' : 'rating'
-  g.outcome = { winnerId: a.id, votes, rating, points, by }
+  g.outcome = g.season ? { winnerId: g.season.order[0]!, votes, rating, points, by: 'court', order: g.season.order } : { winnerId: a.id, votes, rating, points, by, order: order.map(m => m.id) }
   enter(g, 'done', null)
 }
 
 // ---------- what one person may see ----------
 export function viewGame(g: GameState, who: string): GameView {
-  const { queue, bot, taste, players, crowd, votes, round, managers, cardsAt, ...open } = g
-  void bot; void taste; void cardsAt
+  const { queue, bot, taste, players, crowd, votes, round, managers, cardsAt, reserve, season, window: trades, ...open } = g
+  void bot; void taste; void cardsAt; void reserve
   const done = g.phase === 'done', setup = g.stage === 'setup'
   // Until the five positions are through, nobody sees a bench: not even his own. Who steps in is a matter of knowing your squad.
   const dark = withClubs(g) && setup && !(g.sale && isPlace(g.sale.slot)), benched = new Set(dark ? managers.flatMap(m => m.bench) : [])
@@ -847,10 +872,12 @@ export function viewGame(g: GameState, who: string): GameView {
   const told = new Set(managers.flatMap(m => m.sold.map(x => x.playerId)))
   const sold = new Set(g.results.map(x => x.playerId))
   // In a club story nobody knows who can be bought before he is offered: not even that somebody is there.
-  const shown: PublicPlayer[] = players.filter(p => p.owner ? !benched.has(p.id) && (setup || inTeam.has(p.id) || told.has(p.id)) : !withClubs(g) || done || inTeam.has(p.id) || sold.has(p.id) || !!g.sale?.lots.includes(p.id) || (g.stage === 'bench' && isPlace(p.slot))).map(p => {
+  const shown: PublicPlayer[] = players.filter(p => p.owner ? !benched.has(p.id) && (setup || inTeam.has(p.id) || told.has(p.id)) : !withClubs(g) || done || inTeam.has(p.id) || sold.has(p.id) || !!g.sale?.lots.includes(p.id) || p.midseason || (g.stage === 'bench' && isPlace(p.slot))).map(p => {
     if (p.last && !inTeam.has(p.id) && !g.settings.showLast) return { id: p.id, slot: p.slot, last: true }
     const { strength, asking, fair, start, gem, ...rest } = p
     void asking
+    // On the market at midseason: his team tells its price, not what he is worth.
+    if (p.midseason && !inTeam.has(p.id) && !told.has(p.id) && !done) { const { value, salary, ...x } = rest; void value; void salary; return x }
     // Before the market closes nobody knows how much money will be in the room, so there are no prices yet.
     return { ...rest, ...((!setup || withClubs(g)) && !p.owner && { start }), ...(!p.owner && (sold.has(p.id) || done) && { fair }), ...(done && { strength }), ...(gem && (inTeam.has(p.id) || done) && { gem }) }
   })
@@ -869,10 +896,15 @@ export function viewGame(g: GameState, who: string): GameView {
       return { ...m, ...unseen, cover: Object.fromEntries(POSITIONS.filter(x => covers(g, m, x).length).map(x => [x, '?'])), plan: { sell: m.plan.sell, use: dark ? m.plan.use.map(() => '?') : m.plan.use } }
     }),
     players: shown, round: r && structuredClone(r),
+    season: season && {
+      ...structuredClone(season), lines: Object.fromEntries(Object.entries(season.lines).map(([id, { z, ...x }]) => { void z; return [id, x] })),
+      series: structuredClone(seenAt(season.series, season.night)), mvp: done ? season.mvp : null, order: done ? season.order : [],
+    },
+    window: trades && { ...structuredClone(trades), floors: {}, bots: [], talks: trades.talks[who] ? { [who]: structuredClone(trades.talks[who]!) } : {}, offers: trades.offers.filter(o => o.from === who || o.to === who).map(o => ({ ...o })) },
     sale: g.sale && { ...structuredClone(g.sale), picks: who in g.sale.picks ? { [who]: g.sale.picks[who]! } : {} },
     limits: Object.fromEntries(g.managers.filter(m => seen(m.id)).map(m => [m.id, round && !round.result ? Math.max(0, limit(g, m, round.slot)) : g.sale?.picking ? Math.max(0, limit(g, m, g.sale.slot)) : 0])),
     reserved: Object.fromEntries(g.managers.filter(m => seen(m.id)).map(m => [m.id, reserved(g, m)])),
-    upcoming: queue.length + (g.stage === 'bench' ? 0 : players.filter(p => isPlace(p.slot) && !p.last && !p.owner).length), total: players.filter(p => !p.last && !p.owner).length,
+    upcoming: queue.length + (g.stage === 'bench' ? 0 : players.filter(p => isPlace(p.slot) && !p.last && !p.owner).length), total: players.filter(p => !p.last && !p.owner && !p.midseason).length,
     voted: Object.keys(votes), myVote: votes[who] ?? crowd[who] ?? null,
   }
 }

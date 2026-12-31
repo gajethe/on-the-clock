@@ -1,10 +1,13 @@
 // Teams and their rosters, taken from any player list by the team name.
 import { listProblems } from './draw'
+import { plain } from './names'
+import { rate, skillsOf } from './rating'
+import { STARTER } from './starter'
 import { themed } from './themes'
-import { isFree, isPlace, POSITION_NAME, POSITIONS, type ClubInfo, type ClubView, type ListPlayer, type Place, type Player, type Position, type ScenarioId, type Settings, type Slot } from './types'
+import { isFree, isPlace, placesFor, POSITION_NAME, POSITIONS, type ClubInfo, type ClubView, type ListPlayer, type Place, type Player, type Position, type ScenarioId, type Settings, type Slot } from './types'
 import { bigMarket, even, offerFor, promise, ranked, strength } from './value'
 
-export const plain = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/gi, 'o').replace(/ı/g, 'i').replace(/ł/gi, 'l').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+export { plain }
 const MIN_SQUAD = 5
 export const BENCH = 7
 /** The second apron of 2026-27. What a payroll leaves under it is the money of a team story. */
@@ -69,8 +72,27 @@ const power = (q: Squad, stay: number) => Object.values(q.team).map(promise).sor
 export function startMoney(who: { club?: string; extra?: number }[], list: readonly ListPlayer[], s: Settings, infos: readonly ClubInfo[]): number[] {
   if (s.scenario === 'blank') return who.map(w => s.budget + (w.extra ?? 0))
   const strong = who.map(w => s.balance && w.club ? power(squadOf(list, w.club), POSITIONS.length - Math.min(s.minSales, s.maxSales)) : 0), top = Math.max(...strong)
-  return who.map((w, i) => s.budget + (w.extra ?? 0) + (w.club ? roomOf(list, w.club, infos) : 0) + (s.balance ? even(Math.min(80, (top - strong[i]!) * (s.judge === 'improved' ? .25 : .7))) : 0))
+  return who.map((w, i) => s.budget + (w.extra ?? 0) + (w.club ? roomOf(list, w.club, infos) : 0) + (s.balance ? even(Math.min(80, (top - strong[i]!) * .25)) : 0))
 }
+
+/** What the formula misses for the teams of the two stories with head starts. Measured with the built-in list of December 2026: look at it again with a new list. */
+const EDGE: Record<string, number> = { 'San Antonio Spurs': .4, 'Los Angeles Lakers': -.1, 'Denver Nuggets': -1, 'Oklahoma City Thunder': -.4, 'Houston Rockets': .4, 'Charlotte Hornets': .9, 'Utah Jazz': -.3, 'Brooklyn Nets': -.4, 'Memphis Grizzlies': -.3 }
+/** How good the squads usually are after the auction, by what they start with. Fitted on 6,700 games by computers with all 30 teams. */
+function usually(list: readonly ListPlayer[], club: string, size: number, money: number): number {
+  const q = squadOf(list, club), five = Object.fromEntries(Object.entries(q.team).map(([s, p]) => [s, p!])), subs = Object.values(seat(q.bench, placesFor(size as Settings['bench'])))
+  return .42 * Math.max(...Object.values(five).map(p => skillsOf({ ...p, strength: promise(p) }, p.position).impact)) + .25 * rate(five, subs, size).net + .011 * money + (list === STARTER ? EDGE[club] ?? 0 : 0)
+}
+const headMemo = new WeakMap<readonly ListPlayer[], Map<string, number>>()
+/** The rating points a weaker team starts with, in half points, so that every team can win the title. Only when the teams are balanced. */
+export function headStarts(who: { club?: string; extra?: number }[], list: readonly ListPlayer[], s: Settings, infos: readonly ClubInfo[]): number[] {
+  if (s.scenario === 'blank' || !s.balance || (s.winner === 'score' && s.judge === 'improved')) return who.map(() => 0)
+  const money = startMoney(who, list, s, infos), memo = headMemo.get(list) ?? new Map<string, number>()
+  headMemo.set(list, memo)
+  // What the host gives by hand is his wish, so it does not count here.
+  const x = who.map((w, i) => { if (!w.club) return -Infinity; const cash = money[i]! - (w.extra ?? 0), key = `${w.club}|${s.bench}|${cash}`; if (!memo.has(key)) memo.set(key, usually(list, w.club, s.bench, cash)); return memo.get(key)! }), top = Math.max(...x)
+  return x.map(v => v === -Infinity ? 0 : Math.round((top - v) * 2 * HEAD) / 2)
+}
+const HEAD = 1.15
 
 /** Everybody who can be auctioned: nobody twice, and nobody who already belongs to one of the teams in play. */
 export function marketOf(list: readonly ListPlayer[], clubs: readonly string[]): ListPlayer[] {
@@ -127,11 +149,11 @@ const START: Partial<Settings> = { budget: 0, resale: 100, minSales: 2, maxSales
 export const SCENARIO: Record<ScenarioId, Scenario> = {
   blank: { id: 'blank', title: 'Expansion night', story: 'A new team, an empty locker room and $164m under the cap. Five starters and a bench to fill.', same: false, clubs: [], set: { ...START, budget: 164, cards: 'off', studySec: 300 } },
   rebuild: { id: 'rebuild', title: 'The rebuild', story: 'Four wins, twenty-five losses. Everybody takes over the Kings. Trade who you do not trust, then prove you rebuild them best.', same: true, clubs: ['Sacramento Kings', 'Washington Wizards', 'Utah Jazz'], set: { ...START, budget: 20, minSales: 3, maxSales: 7 } },
-  race: { id: 'race', title: 'Title race', story: 'Every manager takes a contender. One ring. The weaker roster gets the bigger budget.', same: false, clubs: ['San Antonio Spurs', 'Los Angeles Lakers', 'Boston Celtics', 'Houston Rockets', 'Oklahoma City Thunder', 'Denver Nuggets'], set: { ...START, balance: true, judge: 'improved', minSales: 2, maxSales: 6 } },
+  race: { id: 'race', title: 'Title race', story: 'Every manager takes a contender. One ring. The weaker roster gets a head start.', same: false, clubs: ['San Antonio Spurs', 'Los Angeles Lakers', 'Boston Celtics', 'Houston Rockets', 'Oklahoma City Thunder', 'Denver Nuggets'], set: { ...START, balance: true, minSales: 2, maxSales: 6 } },
   verdict: { id: 'verdict', title: 'The verdict', story: 'The league looked into the Clippers and found a tree with money on it. Five first-round picks gone, thirty million fined. Trade, survive, rebuild.', same: true, clubs: ['Los Angeles Clippers'], set: { ...START, budget: -30, minSales: 3, maxSales: 8, cards: 'start' } },
   giant: { id: 'giant', title: 'Fallen giant', story: 'The champions of 2021 have five wins and no superstar. Bring Milwaukee back.', same: true, clubs: ['Milwaukee Bucks', 'New Orleans Pelicans'], set: { ...START, minSales: 2, maxSales: 6 } },
   dance: { id: 'dance', title: 'Last dance', story: 'Curry is thirty-eight and there are two million left to spend. One more run, or the first day after it.', same: true, clubs: ['Golden State Warriors'], set: { ...START, minSales: 1, maxSales: 6 } },
-  underdog: { id: 'underdog', title: 'Underdogs', story: 'Small towns, short payrolls, nobody on national television. When votes are level, the bigger step forward wins.', same: false, clubs: ['Memphis Grizzlies', 'Charlotte Hornets', 'Utah Jazz', 'Brooklyn Nets'], set: { ...START, balance: true, judge: 'improved' } },
+  underdog: { id: 'underdog', title: 'Underdogs', story: 'Small towns, short payrolls, nobody on national television. The weaker roster gets a head start.', same: false, clubs: ['Memphis Grizzlies', 'Charlotte Hornets', 'Utah Jazz', 'Brooklyn Nets'], set: { ...START, balance: true } },
   custom: { id: 'custom', title: 'Your own story', story: 'Pick any teams and set every number yourself.', same: false, clubs: [], set: { budget: 0 } },
 }
 export const clubKey = plain

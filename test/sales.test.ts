@@ -13,7 +13,7 @@ const LIST: ListPlayer[] = [...STARTER, ...['Alpha Aces', 'Beta Bears'].flatMap(
 /** Two people and some computers, in the first selling round. */
 function game(over: Partial<Settings> = {}, bots = 0, seed = 3) {
   const who = Array.from({ length: 2 + bots }, (_, i) => ({ id: 'm' + i, name: 'P' + i, paddle: i + 1, bot: i > 1, club: ['Alpha Aces', 'Beta Bears'][i % 2]! }))
-  const g = newGame(who, LIST, { ...DEFAULT_SETTINGS, scenario: 'custom', studySec: 60, budget: 110, bench: 0, cards: 'off', minSales: 0, maxSales: 6, ...over }, 0, seeded(seed))
+  const g = newGame(who, LIST, { ...DEFAULT_SETTINGS, winner: 'score', scenario: 'custom', studySec: 60, budget: 110, bench: 0, cards: 'off', minSales: 0, maxSales: 6, ...over }, 0, seeded(seed))
   while (g.phase !== 'market') tick(g, nextAt(g)!, seeded(seed))
   return g
 }
@@ -243,7 +243,7 @@ describe('buying right after selling', () => {
   })
   it('asks more for the best on offer when he is world class, and never lets a price fall under its floor', () => {
     const p = (asking: number, top: boolean, club = 'Utah Jazz'): Player => ({ name: 'x' + asking, position: 'C', club, colors: ['#000000', '#ffffff'], value: asking, age: 25, top, id: 'x' + asking, slot: 'C', last: false, strength: 1, asking, fair: 0, start: 0 })
-    const s = { ...DEFAULT_SETTINGS, scenario: 'rebuild' as const, tax: true }, lots = [p(40, true), p(80, true), p(20, false)]
+    const s = { ...DEFAULT_SETTINGS, winner: 'score' as const, scenario: 'rebuild' as const, tax: true }, lots = [p(40, true), p(80, true), p(20, false)]
     setLotPrices(lots, 1000, s)
     expect(lots.map(x => x.dear)).toEqual([false, true, false]); expect(lots.map(x => x.start)).toEqual([34, 82, 18]); expect(lots.map(x => x.fair)).toEqual([40, 96, 20])   // a little under his worth; a fifth above it when his team does not want to let him go
     const plain = [p(80, false), p(40, true)]; setLotPrices(plain, 1000, s); expect(plain.map(x => x.dear)).toEqual([false, false])
@@ -262,7 +262,7 @@ describe('cards in a club story', () => {
     const early = new Set<number>(), late = new Set<number>()
     for (let seed = 1; seed < 30; seed++) {
       const who = [0, 1].map(i => ({ id: 'm' + i, name: 'P' + i, paddle: i + 1, bot: false, club: 'Alpha Aces' }))
-      const g = newGame(who, LIST, { ...DEFAULT_SETTINGS, scenario: 'custom', cards: seed % 2 ? 'both' : 'start', minSales: 0 }, 0, seeded(seed * 31))
+      const g = newGame(who, LIST, { ...DEFAULT_SETTINGS, winner: 'score', scenario: 'custom', cards: seed % 2 ? 'both' : 'start', minSales: 0 }, 0, seeded(seed * 31))
       expect(g.phase).toBe('cards'); for (const m of g.managers) { expect(m.cards.map(c => c.kind)).toEqual(['board']); expect(g.fresh).toContain(m.cards[0]!.id) }
       const at: number[] = []
       while (selling(g)) { on(g); if (g.phase === 'cards') { at.push(g.sale!.past.length + 1); for (const m of g.managers) { expect(m.cards.at(-1)!.kind).toBe('money'); expect(g.fresh).toEqual(expect.arrayContaining([m.cards.at(-1)!.id])); expect(g.fresh).not.toContain(m.cards[0]!.id) } } }
@@ -279,7 +279,7 @@ describe('whole club stories with computers', () => {
     let bought = 0, wars = 0, kids = 0
     for (let seed = 1; seed < 37; seed++) {
       const over: Partial<Settings> = [{ minSales: 3, maxSales: 5 }, { minSales: 2, maxSales: 2, cards: 'both' as const, mode: 'nailbiter' as const }, { budget: -60, resale: 80, minSales: 4, maxSales: 9, bench: 5 as const, cards: 'start' as const }][seed % 3]!
-      const g = newGame(Array.from({ length: 2 + seed % 3 }, (_, i) => ({ id: 'm' + i, name: 'P' + i, paddle: i + 1, bot: true, club: i % 2 ? 'Beta Bears' : 'Alpha Aces' })), LIST, { ...DEFAULT_SETTINGS, scenario: 'custom', budget: 30, bench: 0, ...over }, 0, seeded(seed))
+      const g = newGame(Array.from({ length: 2 + seed % 3 }, (_, i) => ({ id: 'm' + i, name: 'P' + i, paddle: i + 1, bot: true, club: i % 2 ? 'Beta Bears' : 'Alpha Aces' })), LIST, { ...DEFAULT_SETTINGS, winner: 'score', scenario: 'custom', budget: 30, bench: 0, ...over }, 0, seeded(seed))
       const most = g.managers.map(m => m.maxSales), least = g.managers.map(m => m.minSales), offered = new Set<string>(), draw = seeded(seed + 100)
       for (let i = 0; g.phase !== 'done'; i++) {
         expect(i).toBeLessThan(5000)
@@ -305,7 +305,7 @@ describe('whole club stories with computers', () => {
 
 it('sends no bench player whose details are hidden, also after the trades close', () => {
   for (let seed = 1; seed < 9; seed++) {
-    const g = newGame([0, 1, 2].map(i => ({ id: 'm' + i, name: 'P' + i, paddle: i + 1, bot: true, club: 'Alpha Aces' })), LIST, { ...DEFAULT_SETTINGS, scenario: 'custom', cards: 'off', budget: -60, minSales: 0 }, 0, seeded(seed))
+    const g = newGame([0, 1, 2].map(i => ({ id: 'm' + i, name: 'P' + i, paddle: i + 1, bot: true, club: 'Alpha Aces' })), LIST, { ...DEFAULT_SETTINGS, winner: 'score', scenario: 'custom', cards: 'off', budget: -60, minSales: 0 }, 0, seeded(seed))
     for (let i = 0; i < 3000 && g.phase !== 'done'; i++) {
       const v = viewGame(g, 'm0'), ids = new Set(v.players.map(p => p.id))
       for (const m of v.managers) for (const id of m.bench) expect(ids.has(id)).toBe(true)

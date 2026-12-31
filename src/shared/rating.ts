@@ -1,6 +1,6 @@
 // How good a squad is: talent, minus what it costs when the five do not fit. Points per 100 possessions better than an average NBA team.
 // Tested on 270 real team seasons (2018-19 to 2026-27), see data/README.md.
-import { plain } from './clubs'
+import { plain } from './names'
 import { SKILLS } from './starter'
 import { POSITIONS, type Position } from './types'
 

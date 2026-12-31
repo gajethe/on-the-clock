@@ -1,5 +1,5 @@
 // Pure room logic: no Cloudflare APIs, time and randomness are passed in. The rules live in shared/game.
-import { clubsFor, clubsOf, gameProblems, startMoney } from '../shared/clubs'
+import { clubsFor, clubsOf, gameProblems, headStarts, startMoney } from '../shared/clubs'
 import type { Rng } from '../shared/draw'
 import { act, newGame, nextAt, pause, resume, skipIfReady, tick, viewGame } from '../shared/game'
 import { canChange, change, optionsFor } from '../shared/options'
@@ -55,7 +55,7 @@ function cleanText(x: unknown, max: number): string {
 
 export function cleanSettings(x: unknown): Settings | null {
   if (!isObj(x)) return null
-  const { mode, budget, lastFee, studySec, showLast, bidSec, breakSec, tap, sealedFinal, host, scenario, resale, maxSales, minSales, sellSec = 20, perPosition, cards, sameCards, balance, judge, bench = 0, tax = false, showMoney = false, theme = 'mix', teams = [] } = x
+  const { mode, budget, lastFee, studySec, showLast, bidSec, breakSec, tap, sealedFinal, host, scenario, resale, maxSales, minSales, sellSec = 20, perPosition, cards, sameCards, balance, judge, bench = 0, tax = false, showMoney = false, theme = 'mix', teams = [], winner = 'playoffs', deals = 2 } = x
   const whole = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi
   const step = (v: unknown, lo: number, hi: number) => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi && (v as number) % 2 === 0
   const one = (v: unknown, of: unknown[]) => of.includes(v)
@@ -65,8 +65,9 @@ export function cleanSettings(x: unknown): Settings | null {
   if (!(whole(resale, 50, 150) && (resale as number) % 5 === 0) || !whole(maxSales, 0, 12) || !whole(minSales, 0, 5) || !one(sellSec, [15, 20, 30, 45, 60]) || !whole(perPosition, 0, 4)) return null
   if (!one(cards, ['off', 'start', 'both']) || typeof sameCards !== 'boolean' || typeof balance !== 'boolean' || !one(judge, ['best', 'improved'])) return null
   if (!one(bench, [0, 3, 5]) || typeof showMoney !== 'boolean' || typeof tax !== 'boolean') return null
+  if (!one(winner, ['playoffs', 'score']) || !whole(deals, 0, 4)) return null
   if (!one(theme, [...THEME_IDS]) || !Array.isArray(teams) || teams.length > MAX_TEAMS || !teams.every(t => typeof t === 'string' && t.length > 0 && t.length <= 40)) return null
-  return { mode, theme, teams: [...new Set(teams)], scenario, budget, lastFee, studySec, showLast, bidSec, breakSec, tap, sealedFinal, host, resale, maxSales, minSales, sellSec, perPosition, cards, sameCards, balance, judge, bench, tax, showMoney } as Settings
+  return { mode, theme, teams: [...new Set(teams)], scenario, budget, lastFee, studySec, showLast, bidSec, breakSec, tap, sealedFinal, host, resale, maxSales, minSales, sellSec, perPosition, cards, sameCards, balance, judge, bench, tax, showMoney, winner, deals } as Settings
 }
 
 const isPosition = (x: unknown): x is Position => (POSITIONS as readonly unknown[]).includes(x)
@@ -83,7 +84,11 @@ function cleanAction(x: unknown): Action | null {
     case 'pick': return x.playerId === null || (typeof x.playerId === 'string' && x.playerId.length < 40) ? { type: 'pick', playerId: x.playerId } : null
     case 'keep': return typeof x.on === 'boolean' ? { type: 'keep', on: x.on } : null
     case 'sub': return isPlaceName(x.place) && isPosition(x.slot) ? { type: 'sub', place: x.place, slot: x.slot } : null
-    case 'pass': case 'claim': case 'ready': case 'next': case 'pause': case 'resume': return { type: x.type }
+    case 'haggle': return isId(x.playerId) && Number.isSafeInteger(x.price) ? { type: 'haggle', playerId: x.playerId, price: x.price as number } : null
+    case 'land': return isId(x.playerId) && isId(x.out) ? { type: 'land', playerId: x.playerId, out: x.out } : null
+    case 'offer': return isId(x.to) && isId(x.give) && isId(x.get) && Number.isSafeInteger(x.cash) ? { type: 'offer', to: x.to, give: x.give, get: x.get, cash: x.cash as number } : null
+    case 'answer': return Number.isSafeInteger(x.id) && typeof x.yes === 'boolean' ? { type: 'answer', id: x.id as number, yes: x.yes } : null
+    case 'skip': case 'pass': case 'claim': case 'ready': case 'next': case 'pause': case 'resume': return { type: x.type }
     default: return null
   }
 }
@@ -156,12 +161,13 @@ export class Room {
     s.settings = { ...DEFAULT_SETTINGS, ...s.settings }
     if (s.game) {
       s.game.settings = { ...DEFAULT_SETTINGS, ...s.game.settings }
-      for (const m of s.game.managers) { m.subs ??= {}; m.keep ??= false; m.cover ??= {} }
+      for (const m of s.game.managers) { m.subs ??= {}; m.keep ??= false; m.cover ??= {}; m.head ??= 0; m.deals ??= [] }
+      s.game.season ??= null; s.game.window ??= null; s.game.reserve ??= []
       s.game.sale ??= null; s.game.fresh ??= []; s.game.cardsAt ??= []
       if (s.game.sale) { const x = s.game.sale; x.lots ??= []; x.picking ??= false; x.picks ??= {}; x.want ??= {}; x.out ??= []; x.gone ??= [] }
     }
   }
-  private memo: { key: string; list: ListPlayer[]; clubs: ClubView[]; problems: string[]; money: number[] } | null = null
+  private memo: { key: string; list: ListPlayer[]; clubs: ClubView[]; problems: string[]; money: number[]; heads: number[] } | null = null
 
   // ---------- messages ----------
   /** `tokenHash` is required for 'join'; the raw token is never looked at here. */
@@ -375,7 +381,7 @@ export class Room {
       protocol: PROTOCOL, code: s.code, you: me, watcherId, owner: s.owner, status: s.status,
       seats: s.seats.map(({ id, name, paddle, bot, connected, club, extra }) => ({ id, name, paddle, bot, connected, extra, ...(club && { club }) })),
       watchers, settings: s.settings, list: s.list,
-      clubs: look?.clubs ?? [], money: look?.money ?? [], listProblems: look?.problems ?? [],
+      clubs: look?.clubs ?? [], money: look?.money ?? [], heads: look?.heads ?? [], listProblems: look?.problems ?? [],
       game: s.game && viewGame(s.game, me ?? watcherId), serverNow: now,
     }
   }
@@ -387,7 +393,7 @@ export class Room {
     const key = JSON.stringify([s.settings, who.map(w => [w.id, w.name, w.club, w.extra])])
     if (this.memo?.key !== key || this.memo.list !== this.players) this.memo = {
       key, list: this.players, clubs: clubsOf(this.players, s.settings, this.infos),
-      problems: gameProblems(this.players, who, s.settings), money: startMoney(who, this.players, s.settings, this.infos),
+      problems: gameProblems(this.players, who, s.settings), money: startMoney(who, this.players, s.settings, this.infos), heads: headStarts(who, this.players, s.settings, this.infos),
     }
     return this.memo
   }

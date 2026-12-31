@@ -1,6 +1,6 @@
 import { fitNote } from './fit'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
-import { BENCH_BID, fallingPrice, home, leastBid, signingAt, STEP, WHEEL } from '../shared/game'
+import { BENCH_BID, fallingPrice, home, leastBid, signingAt, SOLD, STEP, WHEEL } from '../shared/game'
 import { isPlace, placesFor, POSITIONS, type GameView, type Slot, type ViewManager as Manager } from '../shared/types'
 import { lateOffer } from '../shared/value'
 import { labelOf, Led, OpenPlayer, Paddle, Plates, Shirt, slotName, Ticket } from './art'
@@ -13,7 +13,7 @@ import { Icon } from './icons'
 import { PlayerRow } from './catalogue'
 
 const HEADLINE: Partial<Record<GameView['phase'], string>> = {
-  cards: 'Cards', market: 'Keep or trade', study: 'The player pool', show: 'Make your case', vote: 'Vote', done: 'Final', teams: 'Rosters',
+  cards: 'Cards', market: 'Keep or trade', study: 'The player pool', show: 'Make your case', half: 'Halfway', trade: 'Trade window', season: 'Final table', playoffs: 'Playoffs', vote: 'Vote', done: 'Final', teams: 'Rosters',
 }
 export const headline = (g: GameView): string => (g.phase === 'market' && g.sale?.call ? 'Last call' : HEADLINE[g.phase]) ?? (g.settings.mode === 'classic' ? 'Classic' : 'Nail-Biter')
 
@@ -176,7 +176,11 @@ function Classic({ g, room, send, now, me, ticket }: B) {
   useEffect(() => { if (r.leaderId) { play('bid'); say(`${nameOf(g, r.leaderId, null)}, ${r.price} million.`) } }, [r.price, r.leaderId])
   useEffect(() => { if (call) say(call) }, [call])
   const secs = Math.ceil(left / 1000)
-  useEffect(() => { if (secs <= 5 && secs > 0 && !paused) tickSound(.3 + (5 - secs) / 10) }, [secs])
+  // Two managers who keep raising each other: the clock ticks twice as fast.
+  const last = r.sealed ? [] : r.bids.slice(-4).map(b => b.managerId), war = last.length === 4 && new Set(last).size === 2 && last.every((id, i) => !i || id !== last[i - 1])
+  const beat = Math.ceil(left / (war ? 500 : 1000))
+  useEffect(() => { if ((war ? left < 10_000 : secs <= 5) && left > 0 && !paused) tickSound(.3 + Math.max(0, 5 - secs) / 10) }, [beat])
+  useEffect(() => { if (war) say('Bidding war.') }, [war])
 
   const leader = g.managers.find(m => m.id === r.leaderId)
   const secsNow = <b class="secs" role="timer" aria-label="Seconds left"><Led text={clock(left)} /></b>
@@ -204,7 +208,7 @@ function Classic({ g, room, send, now, me, ticket }: B) {
           )}
           <div class="bar"><div style={{ width: `${Math.min(100, left / total * 100)}%` }} /></div>
           <div class="clockrow">
-            <b class={'call' + (call ? ' hammer' : '')} role="status">{call || (r.passed.length ? `${plural(r.passed.length, 'manager')} passed` : '')}</b>
+            <b class={'call' + (call ? ' hammer' : war ? ' hammer war' : '')} role="status">{call || (war ? `Bidding war: ${[...new Set(last)].map(id => nameOf(g, id, room.you)).join(' and ')}` : r.passed.length ? `${plural(r.passed.length, 'manager')} passed` : '')}</b>
             {added > 0 && <span class="plus" key={added}>+5 s</span>}
             {r.sealed && secsNow}
           </div>
@@ -286,15 +290,15 @@ function Nail({ g, send, now, me, ticket, errors }: B) {
   )
 }
 
-export function verdict(price: number, fair: number): { text: string; tone: string } {
+export function verdict(price: number, fair: number): { text: string; tone: string; short: string } {
   const d = price - fair
-  if (Math.abs(d) <= Math.max(2, fair * .08)) return { text: 'About right', tone: 'ok' }
-  return d > 0 ? { text: `${money(d)} over his worth. Own it.`, tone: 'over' } : { text: `${money(-d)} under his worth. A steal.`, tone: 'under' }
+  if (Math.abs(d) <= Math.max(2, fair * .08)) return { text: 'About what he is worth.', tone: 'ok', short: 'Fair price' }
+  return d > 0 ? { text: `${money(d)} over his worth.`, tone: 'over', short: 'Overpaid' } : { text: `${money(-d)} under his worth.`, tone: 'under', short: 'A steal' }
 }
 
 function Sold({ g, room, now }: A) {
   const r = g.round!, res = r.result!
-  useTicker(200)
+  useTicker(50)
   const p = playerById(g, r.playerId), buyer = g.managers.find(m => m.id === res.managerId)
   const you = !!buyer && buyer.id === room.you
   const v = p.fair !== undefined ? verdict(res.price, p.fair) : null
@@ -302,8 +306,12 @@ function Sold({ g, room, now }: A) {
   const gone = res.replaced && playerById(g, res.replaced.playerId)
   const open = useContext(OpenPlayer)
   const rival = res.runnerUpId ? g.managers.find(m => m.id === res.runnerUpId) : undefined
-  useEffect(() => { if (buyer) { play('sold'); say(`Signed by ${buyer.name} for ${res.price} million.`) } else say('Not signed.') }, [r.number])
+  useEffect(() => { if (buyer) { const late = g.settings.mode === 'classic' && !r.sealed && !r.only?.length; if (late) play('horn'); setTimeout(() => play('hammer'), late ? 420 : 0); say(`Signed by ${buyer.name} for ${res.price} million.`) } else say('Not signed.') }, [r.number])
   const next = g.until !== null ? Math.max(0, g.until - (g.pausedAt ?? now())) : null
+  // First the hammer, then a breath, then what he is really worth.
+  const since = next === null ? SOLD : SOLD - next, k = reducedMotion() ? Number(since > 1000) : Math.min(1, Math.max(0, (since - 1000) / 900)), told = k >= 1
+  const hot = !!v && !!buyer && res.how === 'won'
+  useEffect(() => { if (told && hot) play('reveal') }, [told])
   const taker = (id: string) => g.managers.find(m => m.id === id)!
   return (
     <>
@@ -316,7 +324,10 @@ function Sold({ g, room, now }: A) {
             <div class="price"><Plates m={res.price} /></div>
           </div>
         </div> : <p class="verdict">Nobody signed him. He flies home.</p>}
-        {v && res.how === 'won' && <p class={'verdict ' + v.tone}>{v.text}</p>}
+        {hot && <div class={'worth ' + (told ? v.tone : 'wait')} role="status">
+          <span class="price small"><Plates m={k ? Math.round(p.fair! * (1 - (1 - k) ** 3)) : 0} /></span>
+          <span class="grow"><b>{told ? v.short : 'What is he worth?'}</b>{told && <span>{v.text}</span>}</span>
+        </div>}
         {buyer && p.gem && <p class="gem"><b>Hidden gem</b> {gemText(p.gem)}</p>}
         {buyer && gone && <button type="button" class="leaves" onClick={() => open(gone.id)}><Shirt colors={gone.colors} club={gone.club} label={labelOf(gone)} size={32} /><span>{gone.name} {res.replaced!.place ? 'sits on the bench now.' : <>makes room. {you ? 'You get' : `${buyer.name} gets`} {money(res.replaced!.price)} back.</>}</span></button>}
         {rival && buyer && res.wonByMs !== undefined && (

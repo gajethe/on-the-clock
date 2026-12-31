@@ -40,6 +40,7 @@ export function ClubsBlock({ room, send, isOwner, managers }: { room: RoomView; 
   return (
     <section class="block" aria-label="Teams">
       <h2>Teams and money</h2>
+      {room.heads?.some(x => x > 0) && <p class="muted">A weaker team starts with rating points on top of its squad, so that every team can win.</p>}
       {!room.clubs.length && <p class="warn">No team in this list has the 5 players it takes to start.</p>}
       <ul class="rows">
         {byPaddle.map((m, i) => {
@@ -52,7 +53,7 @@ export function ClubsBlock({ room, send, isOwner, managers }: { room: RoomView; 
                 {may && <Icon name="next" />}
               </button>
               <div class="cash">
-                <span class="muted">Starts with</span>
+                <span class="muted">Starts with{(room.heads?.[i] ?? 0) > 0 && <> a <b class="head">+{room.heads[i]!.toFixed(1)}</b> head start and</>}</span>
                 {isOwner ? <div class="step" role="group" aria-label={`Start money of ${m.name}`}>
                   <button type="button" aria-label={`${m.name}: 4 less`} disabled={m.extra <= -200} onClick={() => send({ t: 'extra', seat: m.id, money: m.extra - 4 })}><Icon name="minus" /></button>
                   <output class={cash < 0 ? 'debt' : ''}>{money(cash)}</output>

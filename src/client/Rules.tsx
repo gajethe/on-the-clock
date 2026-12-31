@@ -49,7 +49,7 @@ export function Rules({ s, set, isOwner }: { s: Settings; set: Set; isOwner: boo
         <Stepper name="A trade frees" v={s.resale} min={50} max={150} step={5} show={v => `${v}%`} off={off} on={resale => set({ resale })} /></Rule>}
       <Rule name="Last option price" help={clubs ? 'No player goes for less.' : 'What you pay if you miss out.'}>
         <Stepper name="Last option price" v={s.lastFee} min={2} max={20} step={2} show={money} off={off} on={lastFee => set({ lastFee })} /></Rule>
-      {clubs && <Rule name="Help the weaker roster" help="It starts with more money.">
+      {clubs && <Rule name="Help the weaker roster" help="It starts with a little more money and a head start in rating points.">
         <Switch name="Help the weaker roster" v={s.balance} off={off} on={balance => set({ balance })} /></Rule>}
 
       <Rule name="Big market tax" help="Lakers, Knicks, Celtics and Warriors players open 10% higher.">
@@ -83,8 +83,12 @@ export function Rules({ s, set, isOwner }: { s: Settings; set: Set; isOwner: boo
       {!clubs && s.studySec > 0 && <Rule name="Show the last options" help="While studying."><Switch name="Show the last options" v={s.showLast} off={off} on={showLast => set({ showLast })} /></Rule>}
       <Rule name="Between players" help="Time on the rosters." wide><Choice name="Between players" v={s.breakSec} opts={[5, 10, 20, 30].map(x => [x, `${x}s`])} off={off} on={breakSec => set({ breakSec })} /></Rule>
 
-      {clubs && <>
-        <h3>The end</h3>
+      <h3>The end</h3>
+      <Rule name="Who wins" help={s.winner === 'playoffs' ? '82 games and best-of-seven series. The better squad is the favourite, not the sure winner. The vote gives a team the crowd.' : 'Three quarters squad rating, one quarter vote. No games.'} wide>
+        <Choice name="Who wins" v={s.winner} opts={[['playoffs', 'Playoffs'], ['score', 'Rating and vote']]} off={off} on={winner => set({ winner })} /></Rule>
+      {s.winner === 'playoffs' && <Rule name="Midseason trades" help="After 41 games, for each manager.">
+        <Stepper name="Midseason trades" v={s.deals} min={0} max={4} step={1} show={v => v ? String(v) : 'None'} off={off} on={deals => set({ deals })} /></Rule>}
+      {clubs && s.winner === 'score' && <>
         <Rule name="What the squad rating counts" help="It makes three quarters of the final score." wide><Choice name="Judge" v={s.judge} opts={[['best', 'Best team'], ['improved', 'Most improved']]} off={off} on={judge => set({ judge })} /></Rule>
       </>}
       <h3>Host</h3>

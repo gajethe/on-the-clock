@@ -9,7 +9,7 @@ const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: 'm' + i
 const p = (name: string) => STARTER.find(x => x.name === name)!
 const five = (...names: string[]) => Object.fromEntries(POSITIONS.map((s, i) => [s, p(names[i]!)]))
 const played = (n: number, seed: number, over: Partial<Settings> = {}, human = false) => {
-  const rng = seeded(seed), g = newGame(people(n), STARTER, { ...DEFAULT_SETTINGS, studySec: 0, ...over }, 0, rng)
+  const rng = seeded(seed), g = newGame(people(n), STARTER, { ...DEFAULT_SETTINGS, winner: 'score', studySec: 0, ...over }, 0, rng)
   while (g.phase !== 'vote' && g.phase !== 'done') tick(g, nextAt(g)!, rng)
   if (human) for (const m of g.managers) m.bot = false
   return { g, rng }

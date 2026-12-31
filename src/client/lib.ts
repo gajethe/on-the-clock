@@ -88,7 +88,7 @@ export function useCount(to: number, ms = 900): number {
   return v
 }
 
-export function download(name: string, data: string | Uint8Array) {
+export function download(name: string, data: string | Uint8Array | Blob) {
   const url = URL.createObjectURL(new Blob([data as BlobPart]))
   const a = document.createElement('a')
   a.href = url; a.download = name; a.click()

@@ -8,7 +8,7 @@ const join = (name = 'Ana'): ClientMsg => ({ t: 'join', token: 'x'.repeat(20), n
 const T = 1_000_000
 
 function setup(humans = 2, over: Partial<Settings> = {}) {
-  const room = new Room(createRoom('ABCDE', T, { ...DEFAULT_SETTINGS, studySec: 0, ...over }), seeded())
+  const room = new Room(createRoom('ABCDE', T, { ...DEFAULT_SETTINGS, winner: 'score', studySec: 0, ...over }), seeded())
   const ids: string[] = []
   for (let i = 0; i < humans; i++) ids.push(room.handle(null, 'w', join('P' + i), T, 'hash' + i).seat!)
   return { room, ids, online: new Set(ids) }
@@ -78,7 +78,7 @@ describe('input', () => {
   it('holds settings to their limits', () => {
     expect(cleanSettings({ ...DEFAULT_SETTINGS, extra: 1 })).toEqual(DEFAULT_SETTINGS)
     for (const over of [{ budget: 58 }, { budget: 1002 }, { budget: 165 }, { lastFee: 0 }, { lastFee: 22 }, { lastFee: 7 }, { tax: 'yes' }, { studySec: 30 }, { bidSec: 10 }, { breakSec: 0 }, { mode: 'x' }, { showLast: 1 }, { sealedFinal: 'no' }, { tap: 'x' }, { host: 'x' }, { budget: '500' }])
-      expect(cleanSettings({ ...DEFAULT_SETTINGS, ...over }), JSON.stringify(over)).toBeNull()
+      expect(cleanSettings({ ...DEFAULT_SETTINGS, winner: 'score', ...over }), JSON.stringify(over)).toBeNull()
   })
   it('limits messages to 10 a second', () => {
     const b = newBucket()
@@ -169,7 +169,7 @@ describe('clubs in the lobby', () => {
   it('dresses everybody, lets people choose, and starts with squads', () => {
     const r = new Room(createRoom('ABCDE', 0), Math.random), now = 1.8e12
     const a = r.handle(null, 'w', { t: 'join', name: 'Ann', token: 'x' }, now, T(1)).seat!, b = r.handle(null, 'w', { t: 'join', name: 'Bob', token: 'x' }, now, T(2)).seat!
-    const set = (over: object) => r.handle(a, 'w', { t: 'settings', settings: { ...DEFAULT_SETTINGS, scenario: 'race', budget: 20, balance: true, ...over } as never }, now)
+    const set = (over: object) => r.handle(a, 'w', { t: 'settings', settings: { ...DEFAULT_SETTINGS, winner: 'score', scenario: 'race', budget: 20, balance: true, ...over } as never }, now)
     expect(set({}).error).toBeUndefined()
     const v = r.view(a, 'w', 0, now)
     expect(v.seats.map(s => s.club)).toEqual(['San Antonio Spurs', 'Los Angeles Lakers']); expect(v.clubs.length).toBeGreaterThan(5); expect(v.listProblems).toEqual([]); expect(v.money).toHaveLength(2)

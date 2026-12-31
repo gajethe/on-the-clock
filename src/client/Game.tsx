@@ -9,10 +9,12 @@ import { Cards, Market } from './Market'
 import { Icon } from './icons'
 import { lotOf, nameOf, Strips, TeamsView } from './pitch'
 import { Break, Finish, Study } from './End'
+import { Halfway, Playoffs, Table } from './Season'
+import { Trade } from './Trade'
 import { Details, Sheet } from './sheet'
-import type { Table } from './Room'
+import type { Table as Seat } from './Room'
 
-const Send = createContext<Table['send']>(() => {})
+const Send = createContext<Seat['send']>(() => {})
 /** The reaction button, at the end of a row in the dock. */
 export function Reactions() {
   const send = useContext(Send)
@@ -25,7 +27,7 @@ export function Reactions() {
   )
 }
 
-export type Play = Table & { g: GameView }
+export type Play = Seat & { g: GameView }
 
 /** Sound, spoken host and the way out. */
 function Menu({ onLeave, onClose }: { onLeave: () => void; onClose: () => void }) {
@@ -54,7 +56,7 @@ export function Game(t: Play) {
   const lot = `${g.round?.playerId}:${g.phase === 'wheel'}`
   // The sheets close by themselves when a new round opens.
   useEffect(() => { if (g.phase === 'wheel') { setSheet(false); setPlayer(null) } }, [lot])
-  useEffect(() => { setSheet(false); setPlayer(null); setMenu(false) }, [g.phase === 'show' || g.phase === 'done', g.phase === 'market', g.phase === 'cards', g.sale?.slot, g.sale?.open])
+  useEffect(() => { setSheet(false); setPlayer(null); setMenu(false) }, [g.phase === 'show' || g.phase === 'done', g.phase === 'trade', g.phase === 'market', g.phase === 'cards', g.sale?.slot, g.sale?.open])
   const body = useRef<HTMLDivElement>(null)
   // A sheet stops above the buttons on a phone, so that bidding goes on while it is open.
   const [dock, setDock] = useState(0)
@@ -71,7 +73,7 @@ export function Game(t: Play) {
     <div class={'screen game ph-' + g.phase + (wide ? ' is-wide' : '')}>
       <header class="top">
         <h1 class="grow">{auction ? <>{lotOf(g).word} {lotOf(g).n || ''} <span class="muted">{lotOf(g).n ? `of ${lotOf(g).of}` : ''}<span class="mode">{lotOf(g).n ? ', ' : ''}{headline(g)}</span></span></> : headline(g)}</h1>
-        {(auction || g.phase === 'study' || g.phase === 'market' || g.phase === 'cards') &&
+        {(auction || g.phase === 'half' || g.phase === 'season' || g.phase === 'playoffs' || g.phase === 'study' || g.phase === 'market' || g.phase === 'cards') &&
           <button type="button" class="ib text" aria-expanded={sheet} onClick={() => setSheet(!sheet)}><Icon name="team" />Teams</button>}
         {isOwner && g.phase !== 'done' && <button type="button" class="ib" aria-label={paused ? 'Continue the game' : 'Pause the game'} onClick={() => send({ t: 'act', action: { type: paused ? 'resume' : 'pause' } })}><Icon name={paused ? 'play' : 'pause'} /></button>}
         <button type="button" class="ib" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="menu" /></button>
@@ -83,6 +85,10 @@ export function Game(t: Play) {
           : g.phase === 'market' ? <Market {...t} wide={wide} />
           : g.phase === 'study' ? <Study {...t} />
           : g.phase === 'teams' ? <Break {...t} wide={wide} />
+          : g.phase === 'half' ? <Halfway {...t} wide={wide} />
+          : g.phase === 'trade' ? <Trade {...t} wide={wide} />
+          : g.phase === 'season' ? <Table {...t} wide={wide} />
+          : g.phase === 'playoffs' ? <Playoffs {...t} wide={wide} />
           : <Finish {...t} wide={wide} />}
         {wide && auction && <aside class="side"><Strips room={room} g={g} />{playing && <Kept {...t} />}</aside>}
         {sheet && <Sheet title="Teams" onClose={() => setSheet(false)} bottom={bottom} kind="teamsheet"><TeamsView g={g} me={room.you} wide={wide} /></Sheet>}

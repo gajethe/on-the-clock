@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, POSITIONS, type GameState, type Settings } from '../s
 
 const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 }
 const start = (n: number, over: Partial<Settings>, seed = 1, club?: string) => newGame(
-  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}`, paddle: i + 1, bot: i > 0, ...(club && { club }) })), STARTER, { ...DEFAULT_SETTINGS, bench: 0, ...over }, 0, seeded(seed))
+  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}`, paddle: i + 1, bot: i > 0, ...(club && { club }) })), STARTER, { ...DEFAULT_SETTINGS, winner: 'score', bench: 0, ...over }, 0, seeded(seed))
 const offer = (g: GameState) => g.players.filter(p => !p.owner)
 
 /** What must be true after any change: the counts, nobody twice, weak last options, a queue that fits. */

@@ -1,6 +1,6 @@
 import { createContext } from 'preact'
 import { useContext, useState } from 'preact/hooks'
-import { isPlace, type Form, type PublicPlayer, type Slot } from '../shared/types'
+import { isPlace, type Form, type PublicPlayer, type SeasonForm, type Slot } from '../shared/types'
 import { marksLine } from './fit'
 import { detailOf, percents, Skills } from './stats'
 import { money, slotWord } from './lib'
@@ -104,13 +104,14 @@ export function Face({ p, numbered }: { p: PublicPlayer; numbered?: boolean }) {
   )
 }
 
-const FORM: Record<Form, [string, string]> = {
+const FORM: Record<Form | SeasonForm, [string, string]> = {
+  good: ['Good', 'M3 10L8 5L13 10'], poor: ['Poor', 'M3 6L8 11L13 6'],
   hot: ['Hot', 'M3 11L8 6L13 11M3 7L8 2L13 7'], cold: ['Cold', 'M3 5L8 10L13 5M3 9L8 14L13 9'], steady: ['Steady', 'M2 6H14M2 10H14'],
   few: ['Few minutes', 'M8 4V8L11 10M8 1.500A6.500 6.500 0 108 14.500 6.500 6.500 0 008 1.500'], out: ['Not played yet', 'M4 4L12 12M12 4L4 12'],
 }
-export const formWord = (f: Form) => FORM[f][0]
+export const formWord = (f: Form | SeasonForm) => FORM[f][0]
 /** This season against his own last three. */
-export const FormMark = ({ f }: { f: Form }) => <span class={'form ' + f}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d={FORM[f][1]} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>{FORM[f][0]}</span>
+export const FormMark = ({ f }: { f: Form | SeasonForm }) => <span class={'form ' + f}><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d={FORM[f][1]} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>{FORM[f][0]}</span>
 
 /** Only known numbers of the newest season. 0 is a real number. */
 export function season(p: PublicPlayer): [string, string][] {

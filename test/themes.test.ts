@@ -9,7 +9,7 @@ import { cleanSettings } from '../src/server/room-core'
 
 const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 }
 const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: 'm' + i, name: 'P' + i, paddle: i + 1, bot: true }))
-const set = (theme: ThemeId, over: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, theme, teams: theme === 'own' ? ['Los Angeles Lakers', 'Boston Celtics', 'New York Knicks'] : [], ...over })
+const set = (theme: ThemeId, over: Partial<Settings> = {}): Settings => ({ ...DEFAULT_SETTINGS, winner: 'score', theme, teams: theme === 'own' ? ['Los Angeles Lakers', 'Boston Celtics', 'New York Knicks'] : [], ...over })
 const real = (g: ReturnType<typeof newGame>) => g.players.filter(p => p.club !== 'G League')
 
 describe('themes of the blank auction', () => {
@@ -49,6 +49,6 @@ describe('themes of the blank auction', () => {
     expect(gameProblems(STARTER, people(2), set('own', { teams: [] }))).toEqual(['Pick the teams first'])
     expect(gameProblems(STARTER, people(4), set('own', { teams: ['Utah Jazz'] })).length).toBeGreaterThan(0)
     expect(cleanSettings(set('west'))?.theme).toBe('west')
-    for (const bad of [{ theme: 'x' }, { teams: 'Lakers' }, { teams: [1] }, { teams: Array(31).fill('a') }, { teams: ['a'.repeat(41)] }]) expect(cleanSettings({ ...DEFAULT_SETTINGS, ...bad })).toBeNull()
+    for (const bad of [{ theme: 'x' }, { teams: 'Lakers' }, { teams: [1] }, { teams: Array(31).fill('a') }, { teams: ['a'.repeat(41)] }]) expect(cleanSettings({ ...DEFAULT_SETTINGS, winner: 'score', ...bad })).toBeNull()
   })
 })

@@ -11,7 +11,7 @@ const st = (name: string, value: number, age: number, award?: string): ListPlaye
 const EXAMPLE = [st('Jokić', 90, 31), st('Wembanyama', 92, 22), st('Şengün', 45, 24), st('Adebayo', 38, 29), st('Old hand', 6, 37)]
 const rate = (l: ListPlayer[]) => l.map(p => ({ p, s: strength(p) }))
 const people = (n: number, bots = 0) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}`, paddle: i + 1, bot: i >= n - bots }))
-const start = (n: number, over: Partial<Settings>, seed = 1, bots = 0) => newGame(people(n, bots), STARTER, { ...DEFAULT_SETTINGS, bench: 0, studySec: 0, ...over }, 0, seeded(seed))
+const start = (n: number, over: Partial<Settings>, seed = 1, bots = 0) => newGame(people(n, bots), STARTER, { ...DEFAULT_SETTINGS, winner: 'score', bench: 0, studySec: 0, ...over }, 0, seeded(seed))
 /** Runs the clock until somebody can bid. */
 function open(g: GameState, rng = seeded(9)) { while (g.phase !== 'bidding') tick(g, g.until!, rng); return g.round!.opensAt }
 
@@ -162,7 +162,7 @@ const ALL = [...STARTER, ...SQUADS]
 /** What these payrolls leave under the apron. */
 const ROOM = Object.fromEntries(['Gold City', 'Silver Bay', 'Bronze Falls', 'Tin Town'].map(c => [c, roomOf(ALL, c, [])]))
 const club = (n: number, over: Partial<Settings>, clubs = ['Gold City'], seed = 1, bots = 0) =>
-  newGame(people(n, bots).map((w, i) => ({ ...w, club: clubs[i % clubs.length]! })), ALL, { ...DEFAULT_SETTINGS, scenario: 'custom', bench: 0, studySec: 0, budget: 30, ...over }, 0, seeded(seed))
+  newGame(people(n, bots).map((w, i) => ({ ...w, club: clubs[i % clubs.length]! })), ALL, { ...DEFAULT_SETTINGS, winner: 'score', scenario: 'custom', bench: 0, studySec: 0, budget: 30, ...over }, 0, seeded(seed))
 const market = (g: GameState) => { while (g.phase !== 'market') tick(g, nextAt(g)!, seeded(2)) }
 /** Nobody chooses anything: the selling rounds run out. */
 const sold = (g: GameState) => { market(g); while (g.stage === 'setup') tick(g, nextAt(g)!, seeded(2)) }
@@ -229,7 +229,7 @@ describe('gems', () => {
   it('are auctioned cheaply, never forced on anybody, kept secret until sold, and worth it', () => {
     let seen = 0
     for (let i = 0; i < 60; i++) {
-      const g = newGame(people(3, 3), list, { ...DEFAULT_SETTINGS, bench: 0, studySec: 0 }, 0, seeded(i)), gems = g.players.filter(p => p.gem); seen += gems.length
+      const g = newGame(people(3, 3), list, { ...DEFAULT_SETTINGS, winner: 'score', bench: 0, studySec: 0 }, 0, seeded(i)), gems = g.players.filter(p => p.gem); seen += gems.length
       for (const p of gems) { expect(p.last).toBe(false); expect(p.start).toBeLessThanOrEqual(10); expect(p.strength).toBeGreaterThan(30) }
       expect(JSON.stringify(viewGame(g, 'm0'))).not.toMatch(/potential|"asking"/)
       if (i < 5) { while (g.phase !== 'done') tick(g, nextAt(g)!, seeded(i)); if (gems.length) expect(JSON.stringify(viewGame(g, 'm0'))).toContain('potential') }

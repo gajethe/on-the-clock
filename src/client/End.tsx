@@ -13,6 +13,9 @@ import { WHY } from './fit'
 import { gemText } from './sheet'
 import { play, say } from './sound'
 import { Reactions, type Play } from './Game'
+import { finishOf, resultPicture, sendPicture, teamPicture } from './picture'
+import { mvpLine, seriesLine, wl } from './Season'
+import { Icon } from './icons'
 
 type W = Play & { wide: boolean }
 
@@ -82,10 +85,10 @@ export function Finish(t: W) {
   if (g.phase === 'show') return (
     <>
       <main class="stage">
-        <div class="row between"><p>The clock is at zero. {g.settings.bench && me ? 'Tap a bench player to bring him on, then say' : 'Say'} why yours is the best.</p><Left {...t} /></div>
+        <div class="row between"><p>The clock is at zero. {g.settings.bench && me ? 'Tap a bench player to bring him on, then say' : 'Say'} why yours is the best.{g.settings.winner === 'playoffs' && ' Then the season starts.'}</p><Left {...t} /></div>
         <TeamsView g={g} me={room.you} wide={wide} />
       </main>
-      <footer class="dock"><Skip {...t} label="Ready to vote" /></footer>
+      <footer class="dock"><Skip {...t} label={g.settings.winner === 'playoffs' ? 'Start the season' : 'Ready to vote'} /></footer>
     </>
   )
   if (g.phase === 'vote') return <Vote {...t} />
@@ -109,7 +112,7 @@ function Vote(t: W) {
   return (
     <>
       <main class="stage">
-        <div class="row between"><p>{voter ? 'Which team is the best? Not your own. The votes are a quarter of the score, the squad rating is the rest.' : 'You are watching. Your vote counts too.'}{waiting.length ? ` Waiting for ${waiting.join(', ')}.` : ''}</p><Left {...t} /></div>
+        <div class="row between"><p>{voter ? 'Which team is the best? Not your own. ' + (g.season ? 'The votes bring the crowd: up to 2.5 rating points for the second half and the playoffs.' : 'The votes are a quarter of the score, the squad rating is the rest.') : 'You are watching. Your vote counts too.'}{waiting.length ? ` Waiting for ${waiting.join(', ')}.` : ''}</p><Left {...t} /></div>
         {wide ? <TeamsView g={g} me={room.you} wide foot={button} /> : (
           <div class="teams">
             <div class="teams-bar"><Tabs g={g} me={room.you} at={m.id} onPick={setPick} /></div>
@@ -122,13 +125,20 @@ function Vote(t: W) {
   )
 }
 
+/** Drawn as soon as the button is there: a phone only shares what is ready at the tap. */
+function Share({ label, name, make }: { label: string; name: string; make: () => Promise<Blob> }) {
+  const [blob, setBlob] = useState<Blob | null>(null), [bad, setBad] = useState(false)
+  useEffect(() => { let on = true; make().then(b => on && setBlob(b), () => on && setBad(true)); return () => { on = false } }, [])
+  if (bad) return null
+  return <button type="button" class="btn line" disabled={!blob} onClick={() => void sendPicture(blob!, name)}><span class="row"><Icon name="share" />{label}</span></button>
+}
 function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { winner: Manager; teams: boolean; onTeams: () => void }) {
   const o = g.outcome!
   const me = room.you
-  const title = winner.id === me ? 'You win' : `${winner.name} wins`
+  const title = g.season ? winner.id === me ? 'You are the champion' : `${winner.name} wins the title` : winner.id === me ? 'You win' : `${winner.name} wins`
   useEffect(() => { play('win'); say(`${winner.name} wins.`) }, [])
   const clubs = withClubs(g), improved = clubs && g.settings.judge === 'improved'
-  const order = [...g.managers].sort((a, b) => (b.id === o.winnerId ? 1 : 0) - (a.id === o.winnerId ? 1 : 0) || o.points[b.id]!.total - o.points[a.id]!.total)
+  const order = o.order.map(id => g.managers.find(m => m.id === id)!), s = g.season
   const paid = g.results.filter(x => x.result.how === 'won').map(x => ({ ...x, fair: playerById(g, x.playerId).fair! }))
   const cheap = [...paid].sort((a, b) => (b.fair - b.result.price) - (a.fair - a.result.price))[0]
   const dear = [...paid].sort((a, b) => (b.result.price - b.fair) - (a.result.price - a.fair))[0]
@@ -137,6 +147,7 @@ function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { wi
   const gem = g.results.filter(x => x.result.how === 'won' && playerById(g, x.playerId).gem)
     .sort((a, b) => (playerById(g, b.playerId).gem!.potential ?? 0) - (playerById(g, a.playerId).gem!.potential ?? 0) || a.result.price - b.result.price)[0]
   const sale = g.managers.flatMap(m => m.sold.map(x => ({ ...x, m }))).filter(x => x.why === 'market' || x.why === 'board').sort((a, b) => b.price - a.price)[0]
+  const deal = g.managers.flatMap(m => m.deals.map(d => ({ d, m }))).sort((a, b) => ((playerById(g, b.d.in).value ?? 0) - b.d.paid) - ((playerById(g, a.d.in).value ?? 0) - a.d.paid))[0]
   const painful = g.managers.flatMap(m => m.cards.map(c => ({ c, m }))).filter(x => x.c.money < 0 || x.c.effect.startsWith('Traded for'))
     .sort((a, b) => Number(a.c.money > 0) - Number(b.c.money > 0) || (a.c.money < 0 ? a.c.money - b.c.money : b.c.money - a.c.money))[0]
   const award = (label: string, what: string, who: string, id?: string) => {
@@ -147,16 +158,19 @@ function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { wi
   const champion = g.managers.find(m => m.id === o.winnerId)
   const two = g.managers.length === 2, most = Math.max(...Object.values(o.votes)), alone = o.votes[o.winnerId] === most
   const what = improved ? 'progress' : 'squad'
-  const why = o.by === 'money' ? 'Level on everything else, so the money left decides.'
+  const why = s ? `${seriesLine(g, s.series.at(-1)!, me)} in the Finals.`
+    : o.by === 'money' ? 'Level on everything else, so the money left decides.'
     : two ? `The better ${what} wins. With two managers there is no vote.`
     : o.by === 'votes' ? `Not the best ${what} on paper. The votes made the difference.`
     : alone ? `The best ${what}, and nobody had more votes.` : `Fewer votes, but the best ${what} by enough.`
+  const mine = g.managers.find(m => m.id === me)
   const signed = (x: number) => `${x < -.05 ? '−' : '+'}${Math.abs(x).toFixed(1)}`
   return (
     <>
       <main class="stage done">
         <div class="crown"><h2 class="winner">{title}</h2><p>{why}</p>
           {!teams && champion && <div class="eleven" role="img" aria-label={`The winning five of ${champion.name}`}>{POSITIONS.map(s => { const p = champion.team[s] && playerById(g, champion.team[s]!.playerId); return p && <Shirt key={s} colors={p.colors} club={p.club} label={s} /> })}</div>}</div>
+        <div class="shares">{mine && <Share label="Share my team" name="my-team.png" make={() => teamPicture(g, mine)} />}<Share label="Share the result" name="result.png" make={() => resultPicture(g)} /></div>
         {teams ? <TeamsView g={g} me={me} wide={wide} /> : <div class="final">
           <ol class="ranking rows">
             {order.map((m, i) => (
@@ -164,18 +178,21 @@ function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { wi
                 <span class="place">{i + 1}</span>
                 <Paddle n={m.paddle} name={m.name} size={30} />
                 <div class="grow"><h3>{nameOf(g, m.id, me)}</h3>
-                  <span class="record"><b>{record(o.rating[m.id]!.net)}</b> <span class="muted">{clubs ? `${m.club}, ${record(m.startStrength)} before` : 'over a season'}</span></span>
+                  {s ? <span class="record"><b>{wl(s.table![m.id]!)}</b> <span class="muted">{finishOf(g, m)}</span></span>
+                    : <span class="record"><b>{record(o.rating[m.id]!.net)}</b> <span class="muted">{clubs ? `${m.club}, ${record(m.startStrength)} before` : 'over a season'}</span></span>}
                   <span class="muted">Talent {signed(o.rating[m.id]!.talent)}, fit {o.rating[m.id]!.fit > -.05 ? 'perfect' : `${signed(o.rating[m.id]!.fit)}: ${o.rating[m.id]!.bad.map(x => WHY[x.check]).join(', ')}`}</span>
-                  <span class="muted">{!two && `${plural(o.votes[m.id] ?? 0, 'vote')}, `}{cash(m.money)} left</span></div>
-                {!two && <div class="score"><b>{o.points[m.id]!.total.toFixed(1)}</b><small>{o.points[m.id]!.rating.toFixed(1)} squad</small><small>{o.points[m.id]!.votes.toFixed(1)} vote</small></div>}
+                  <span class="muted">{!two && `${plural(o.votes[m.id] ?? 0, 'vote')}, `}{m.head > 0 && `head start +${m.head.toFixed(1)}, `}{cash(m.money)} left</span></div>
+                {s ? <div class="score"><b>{signed(o.rating[m.id]!.net)}</b><small>squad rating</small></div> : !two && <div class="score"><b>{o.points[m.id]!.total.toFixed(1)}</b><small>{o.points[m.id]!.rating.toFixed(1)} squad</small><small>{o.points[m.id]!.votes.toFixed(1)} vote</small></div>}
               </li>
             ))}
           </ol>
           <ul class="awards rows">
+            {s?.mvp && award('Finals MVP', `${s.mvp.pts.toFixed(1)} pts`, mvpLine(s.mvp), s.mvp.id)}
             {lot('Best bargain', cheap)}
             {lot('Biggest overpay', dear)}
             {gem && award('Best eye for a gem', money(gem.result.price), `${nameOf(g, gem.result.managerId!, me)}. ${gemText(playerById(g, gem.playerId).gem!)}`, gem.playerId)}
             {sale && award('Best trade', money(sale.price), `${nameOf(g, sale.m.id, me)} cashed in`, sale.playerId)}
+            {deal && award('Best midseason move', deal.d.with ? 'Trade' : money(deal.d.paid), `${nameOf(g, deal.m.id, me)}, for ${playerById(g, deal.d.out).name}`, deal.d.in)}
             {close && award('Closest press', `${close.result.wonByMs} ms`, `${nameOf(g, close.result.managerId, me)} for ${playerById(g, close.playerId).name}`)}
             {painful && award('Most painful card', painful.c.title, `${nameOf(g, painful.m.id, me)}. ${painful.c.effect}`)}
           </ul>

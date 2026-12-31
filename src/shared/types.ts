@@ -77,12 +77,14 @@ export interface Settings {
   breakSec: number             // teams on the floor between rounds
   tap: 'instant' | 'hold'
   sealedFinal: boolean         // classic: two managers left = one secret bid each
+  winner: 'playoffs' | 'score' // the champion on the court, or squad rating and vote
+  deals: number                // how many trades a manager may make at midseason, 0 = no window
   host: 'computer' | 'owner'   // owner = the room owner hosts and does not bid
 }
 export const DEFAULT_SETTINGS: Settings = {
   mode: 'classic', theme: 'mix', teams: [], scenario: 'blank', resale: 100, minSales: 2, maxSales: 5, sellSec: 20, perPosition: 0, cards: 'off', sameCards: false, balance: false, judge: 'best', bench: 5, tax: false, showMoney: false,
   budget: 164, lastFee: 4, studySec: 300, showLast: false, bidSec: 30, breakSec: 10,
-  tap: 'instant', sealedFinal: false, host: 'computer',
+  tap: 'instant', sealedFinal: false, winner: 'playoffs', deals: 2, host: 'computer',
 }
 
 /** A player drawn into a game. */
@@ -96,10 +98,11 @@ export interface Player extends ListPlayer {
   fair: number                 // estimate of a fair price, hidden until sold
   start: number                // starting price in this game type
   low?: number                 // team story: the lowest price he goes for
+  midseason?: true             // came on the market in the trade window
   dear?: boolean               // the best on offer for his place and among the best at it: his team asks more
 }
-export type How = 'won' | 'floor' | 'last' | 'squad' | 'unsold'
-export interface Sale { playerId: string; price: number; why: 'market' | 'board' | 'debt' | 'replaced' }
+export type How = 'won' | 'floor' | 'last' | 'squad' | 'unsold' | 'trade'
+export interface Sale { playerId: string; price: number; why: 'market' | 'board' | 'debt' | 'replaced' | 'trade' }
 export interface Card {
   id: string; kind: 'board' | 'money'
   title: string; text: string; effect: string
@@ -126,6 +129,44 @@ export interface Manager {
   minSales: number             // of the starting five, still to go
   maxSales: number             // he may still sell so many
   cards: Card[]
+  head: number                 // rating points he starts the playoffs with, because his team is weaker
+  deals: Deal[]                // what he did at midseason
+}
+
+// ---------- the season ----------
+/** hot and cold are far from what he usually does, good and poor a little. */
+export type SeasonForm = 'hot' | 'good' | 'steady' | 'poor' | 'cold'
+/** A player's first 41 games. */
+export interface Line { games: number; pts: number; reb: number; ast: number; rating: number; form: SeasonForm }
+export interface Half { w: number; l: number }
+export interface StarLine { id: string; pts: number; reb: number; ast: number }
+/** Points of the two sides of the series, and the best player of each. */
+export interface PlayGame { home: string; a: number; b: number; ot?: true; stars: [StarLine, StarLine] }
+export interface Series { round: 'semi' | 'final'; a: string; b: string; games: PlayGame[] }
+export interface Season {
+  lines: Record<string, Line & { z?: number }>   // z = the exact form, in no view
+  half: Record<string, Half> | null              // after 41 games
+  table: Record<string, Half> | null             // after 82
+  crowd: Record<string, number>                  // rating points from the vote
+  series: Series[]                               // a view holds only the games that were played
+  night: number                                  // how many nights of the playoffs are over
+  mvp: StarLine | null                           // of the Finals, once they are over
+  order: string[]                                // champion first, only at the end
+}
+/** paid is what it cost, got what the leaving player brought in. */
+export interface Deal { with: string | null; in: string; out: string; paid: number; got: number }
+export interface Offer { id: number; from: string; to: string; give: string; get: string; cash: number /* from pays it to the other; below zero he wants it */ }
+/** Talks between a manager and the team of one player. */
+export interface Talk { ask: number; tries: number; over?: true; agreed?: number }
+export interface Window {
+  lots: string[]
+  asks: Record<string, number>                   // what each team wants at first
+  floors: Record<string, number>                 // the least they take, in no view
+  talks: Record<string, Record<string, Talk>>    // manager -> player. A view holds only the reader's own.
+  offers: Offer[]                                // a view holds only those from or to the reader
+  news: { from: string; with: string | null; in: string; out: string }[]
+  next: number
+  bots: { at: number; id: string }[]             // when the computers make a move, in no view
 }
 
 export interface Result {
@@ -149,7 +190,7 @@ export interface Round {
   firstAt?: number
   result?: Result
 }
-export type Phase = 'cards' | 'market' | 'study' | 'teams' | 'wheel' | 'bidding' | 'sold' | 'show' | 'vote' | 'done'
+export type Phase = 'cards' | 'market' | 'study' | 'teams' | 'wheel' | 'bidding' | 'sold' | 'show' | 'half' | 'trade' | 'vote' | 'season' | 'playoffs' | 'done'
 /** One selling round: every manager decides about his own player for this position, or about his spare players of this line. */
 export interface SaleRound {
   slot: Slot                   // drawn when the round opens, so nobody can know what comes next
@@ -167,9 +208,10 @@ export interface SaleRound {
 }
 /** by: what made the difference. rating = the best squad, votes = the votes lifted him over a better squad, money = level on everything. */
 export interface Outcome {
-  winnerId: string; votes: Record<string, number>; by: 'rating' | 'votes' | 'money'
+  winnerId: string; votes: Record<string, number>; by: 'rating' | 'votes' | 'money' | 'court'
   rating: Record<string, { talent: number; fit: number; net: number; bad: { check: string; cost: number }[] }>
   points: Record<string, { rating: number; votes: number; total: number }>
+  order: string[]              // best first
 }
 
 export interface GameState {
@@ -194,6 +236,9 @@ export interface GameState {
   outcome: Outcome | null
   bot: { at: number; id: string } | null   // secret
   taste: Record<string, number>            // secret: how much a computer likes a player
+  season: Season | null
+  window: Window | null
+  reserve: Player[]            // who may come on the market at midseason. Secret.
   seq: number
   changes: number              // how often the owner changed the options
 }
@@ -211,13 +256,18 @@ export type Action =
   | { type: 'keep'; on: boolean }          // where replaced squad players go
   | { type: 'sub'; place: Place; slot: Position }     // before the vote: a bench player for a starter
   | { type: 'vote'; managerId: string }
+  | { type: 'haggle'; playerId: string; price: number }   // midseason: an offer to the team of a player
+  | { type: 'land'; playerId: string; out: string }       // the agreed player comes, `out` goes
+  | { type: 'offer'; to: string; give: string; get: string; cash: number }
+  | { type: 'answer'; id: number; yes: boolean }          // also to take back your own
+  | { type: 'skip' }                       // room owner: straight to the end of the season
   | { type: 'next' } | { type: 'pause' } | { type: 'resume' }   // room owner only
 
 /** What a browser gets. Hidden players have no name: only id, slot and last. */
 export type PublicPlayer = Partial<Omit<Player, 'id' | 'slot' | 'last'>> & { id: string; slot: Slot; last: boolean }
 /** `money` is null when the budgets are hidden and this is somebody else. */
 export type ViewManager = Omit<Manager, 'money'> & { money: number | null }
-export interface GameView extends Omit<GameState, 'managers' | 'queue' | 'bot' | 'taste' | 'players' | 'crowd' | 'votes' | 'round' | 'cardsAt'> {
+export interface GameView extends Omit<GameState, 'managers' | 'queue' | 'bot' | 'taste' | 'players' | 'crowd' | 'votes' | 'round' | 'cardsAt' | 'reserve'> {
   managers: ViewManager[]
   players: PublicPlayer[]
   round: (Omit<Round, 'sealedBids'> & { sealedIn: string[]; mySealed?: number }) | null
@@ -233,7 +283,7 @@ export interface Seat { id: string; name: string; paddle: number; bot: boolean; 
 /** A club somebody can start with. */
 export interface ClubView { name: string; colors: [string, string]; players: number; worth: number; missing: number /* places filled from the academy */; money: number /* start money with these settings */; stars: string[]; info?: ClubInfo }
 /** Goes up with every change to the messages or the screens. A page that knows an older number reloads itself. */
-export const PROTOCOL = 4
+export const PROTOCOL = 5
 export interface RoomView {
   protocol?: number
   code: string; you: string | null; watcherId: string; owner: string
@@ -243,6 +293,7 @@ export interface RoomView {
   list: { name: string; count: number; photos: number }
   clubs: ClubView[]                        // best squads first, only in the lobby
   money: number[]                          // start money per manager, in paddle order, only in the lobby
+  heads: number[]                          // rating points a weaker team starts with, in paddle order, only in the lobby
   listProblems: string[]                   // why the list is too small for this many managers
   game: GameView | null
   serverNow: number

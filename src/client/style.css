@@ -657,3 +657,57 @@ input[type=color]:not([type=file]) { width: 44px; min-height: 48px; padding: 4px
   .flies > div { animation: fade 2.5s forwards !important; }
   @keyframes fade { to { opacity: 0; } }
 }
+
+/* ---------- the reveal after the hammer ---------- */
+.worth { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-block: 1px solid var(--rule); min-height: 80px; }
+.sold .price.small { font-size: 44px; flex: none; }
+.worth b { display: block; font: 600 26px/1.15 var(--cond); } .worth .grow > span { font-size: 15px; }
+.worth.wait b { font-size: 20px; color: var(--ash); } .worth.wait .led { --led: var(--ash); }
+.worth.over b { color: var(--blush); }
+.call.war { font-size: 20px; color: var(--blush); }
+.cash .head { color: var(--fg); }
+
+/* ---------- the season ---------- */
+.wl { font: 600 34px/1 var(--cond) !important; font-variant-numeric: tabular-nums; }
+.rated { flex: none; width: 60px; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; } .rated b { font: 600 24px/1 var(--cond); font-variant-numeric: tabular-nums; } .rated .form { font-size: 12px; gap: 2px; }
+.form.good { color: var(--hot, var(--blush)); } .form.poor { color: var(--cold, #9CC3E8); }
+.linebox { display: flex; flex-direction: column; gap: 8px; } .linebox .figures { justify-content: space-between; }
+.match { background: var(--raised); --rule: #3E434B; border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.semis { display: flex; flex-direction: column; gap: 12px; }
+.rest { color: var(--ash); font-size: 18px; margin-top: 8px; }
+.side-row { display: flex; align-items: center; gap: 12px; min-height: 48px; } .side-row + .side-row { border-top: 1px solid var(--rule); }
+.side-row h3 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .side-row small { display: block; line-height: 1.2; }
+.side-row.out h3 { color: var(--ash); }
+.pips { display: flex; gap: 4px; flex: none; } .pips i { width: 8px; height: 16px; border-radius: 2px; background: #42474F; } .pips .on { background: var(--chalk); }
+.points { flex: none; font-size: 32px; background: #08090B; border-radius: 4px; padding: 6px 8px; min-width: 84px; display: flex; justify-content: flex-end; }
+.match.big .points { font-size: 56px; min-width: 136px; padding: 8px 12px; } .match.big .side-row { min-height: 80px; } .match.big h3 { font-size: 26px; }
+.headline { min-height: 44px; }
+@media (max-width: 420px) { .match.big .points { font-size: 44px; min-width: 112px; } .match.big h3 { font-size: 22px; } }
+.match .stars .end { min-width: 56px; }
+.nights { display: flex; gap: 4px; } .nights li { flex: 0 1 60px; min-width: 0; display: flex; flex-direction: column; align-items: center; background: #181A1F; border-radius: 4px; padding: 4px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.nights small { font-size: 12px; } .nights b { font-size: 14px; } .nights span { font-size: 13px; color: var(--ash); }
+
+/* ---------- the trade window ---------- */
+.trade .wide-gap, .trade section { gap: 12px; }
+.lotbtn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 0; text-align: left; line-height: 1.3; }
+.lotbtn .grow > b { font: 600 19px/1.15 var(--cond); } .lotbtn .muted { display: block; font-size: 13px; }
+.lotbtn:disabled { opacity: 1; color: var(--muted); }
+.lotbtn .end { flex: none; width: 80px; text-align: right; font-weight: 600; } .lotbtn .end small { display: block; font-weight: 400; font-size: 12px; }
+.lotbtn .dot { flex: none; width: 20px; height: 20px; border: 2px solid var(--edge); border-radius: 50%; } .lotbtn[aria-checked=true] .dot { border-width: 6px; border-color: var(--fg); }
+.trade .prow .end { width: 48px; }
+.offer { background: var(--steel); color: var(--ink); --fg: var(--ink); --bg: var(--steel); --muted: var(--lead); --rule: #ABAAA2; --edge: #74757A; --hot: #8F2A12; --cold: #1F4E78; --lift: var(--strip); border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.offer .btn.yellow { background: var(--ink); color: var(--chalk); }
+.offer.sent { flex-direction: row; align-items: center; justify-content: space-between; background: var(--raised); color: var(--chalk); --fg: var(--chalk); --edge: #7C828B; font-size: 14px; }
+.news { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ash); } .news li { display: flex; gap: 8px; align-items: center; }
+.step.wide { justify-content: space-between; gap: 8px; } .step.wide > button { flex: none; width: 48px; font-weight: 600; font-size: 15px; } .step.wide output { flex: 1; font: 600 30px/1 var(--cond); }
+.agreed { font: 600 20px/1.25 var(--cond); }
+.shares { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+@media (min-width: 1000px) {
+  .trade-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; align-items: start; }
+  .trade .wide-gap { gap: 32px; }
+  .offer .swap { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+  .semis.n2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .playoffs { align-items: stretch; } .match.big { padding: 24px 32px; } .match.big .points { font-size: 88px; min-width: 200px; }
+  .season > .ranking { max-width: 720px; width: 100%; margin-inline: auto; }
+  .stage.season > .row.between { width: 100%; }
+}

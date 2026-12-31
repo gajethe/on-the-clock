@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'preact/hooks'
 import { bigMarket, lateOffer, offerFor, feeAt } from '../shared/value'
 import { fits } from '../shared/clubs'
 import { onSale } from '../shared/game'
-import { isPlace, placesFor, POSITIONS, type Form, type GameView, type Gem, type Position, type Settings, type Stats, type ViewManager as Manager } from '../shared/types'
+import { isPlace, placesFor, POSITIONS, type Form, type GameView, type Gem, type Line, type Position, type SeasonForm, type Settings, type Stats, type ViewManager as Manager } from '../shared/types'
 import { awardLine, Face, FormMark, photoOf, slotName } from './art'
 import { Icon } from './icons'
 import { marksLine } from './fit'
@@ -48,6 +48,12 @@ function Seasons({ list }: { list: Stats[] }) {
   )
 }
 
+/** His first half of the season in this game. */
+export function SeasonLine({ l }: { l: Line }) {
+  return <div class="linebox"><div class="figures">{([['Rating', String(l.rating)], ['Points', l.pts.toFixed(1)], ['Rebounds', l.reb.toFixed(1)], ['Assists', l.ast.toFixed(1)], ['Games', String(l.games)]] as const).map(([k, v]) => <span key={k}><b>{v}</b><i>{k}</i></span>)}</div><p><FormMark f={l.form} /> <span class="muted">{SEASON_FORM[l.form]}</span></p></div>
+}
+const SEASON_FORM: Record<SeasonForm, string> = { hot: 'far better than usual', good: 'better than usual', steady: 'what he usually does', poor: 'below his usual level', cold: 'far below his usual level' }
+
 /** What this player brings if he goes now. */
 const priceOf = (p: { value?: number; salary?: number }, s: Settings, market: boolean) => market ? offerFor(p, s) : lateOffer(p, s)
 
@@ -61,7 +67,7 @@ export function Details({ id, g, me, send, bottom, onClose }: { id: string; g: G
   const place = m && placesFor(g.settings.bench).find(s => m.subs[s]?.playerId === id)
   const mine = !!m && (onBench || (!!starter && m.team[starter]!.how === 'squad') || (!!place && m.subs[place]!.how === 'squad'))
   // Before the vote he may still change places with a starter.
-  const ons = g.phase === 'show' && m && place ? POSITIONS.filter(s => m.team[s] && fits(p, s)) : []
+  const ons = (g.phase === 'show' || g.phase === 'trade') && m && place ? POSITIONS.filter(s => m.team[s] && fits(p, s)) : []
   const all = (x: Manager) => [...Object.values(x.team), ...Object.values(x.subs)]
   const signedBy = g.managers.find(x => all(x).some(s => s!.playerId === id && s!.how !== 'squad'))
   const paid = signedBy && all(signedBy).find(s => s!.playerId === id)!.price
@@ -105,6 +111,10 @@ export function Details({ id, g, me, send, bottom, onClose }: { id: string; g: G
           {why && <p class="reason">{locked && <Icon name="lock" size={16} />} {why}</p>}
         </div>
       )}
+      {g.season?.lines[id] && <>
+        <h3>This season, first 41 games</h3>
+        <SeasonLine l={g.season.lines[id]!} />
+      </>}
       {d && <>
         <h3>Skills</h3>
         <Skills d={d} />

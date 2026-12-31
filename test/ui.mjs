@@ -65,6 +65,8 @@ function fakeServer(scene) {
         stop === 'replaced' ? g.phase === 'sold' && r.result.replaced :
         stop === 'last' ? g.phase === 'sold' && r.result.lasts && sales() >= 2 :
         stop === 'show' ? g.phase === 'show' :
+        stop === 'half' || stop === 'trade' || stop === 'season' ? g.phase === stop :
+        stop === 'playoffs' ? g.phase === 'playoffs' && g.season.night >= (scene.nights ?? 0) && (!scene.final || g.season.night >= Math.max(0, ...g.season.series.filter(x => x.round === 'semi').map(x => x.games.length)) + scene.final) :
         stop === 'vote' ? g.phase === 'vote' :
         stop === 'done' ? g.phase === 'done' : stop === 'benchstart' ? g.phase === 'teams' && !g.round : false)
       if (hit) break
@@ -89,6 +91,20 @@ function fakeServer(scene) {
       if (scene.pick !== undefined) D.act(g, 'me', { type: 'pick', playerId: scene.pick === null ? null : g.sale.lots[scene.pick] }, t, rng, true)
       // Everybody goes for the same player.
       if (scene.war) { for (const m of g.managers) g.sale.picks[m.id] = g.sale.lots[0]; t = g.until; D.tick(g, t, rng); while (g.phase !== 'bidding') { t = D.nextAt(g); D.tick(g, t, rng) } }
+    }
+    if (stop === 'trade') {
+      const say = a => { const e = D.act(g, 'me', a, t, rng, true); if (e) throw new Error('Scene: ' + e) }, w = g.window
+      const lot = scene.lot && [...w.lots].filter(id => g.players.find(p => p.id === id).position === 'PG').sort((a, b) => w.asks[b] - w.asks[a])[0]
+      if (scene.lot === 'no') { me.money = 60; say({ type: 'haggle', playerId: lot, price: Math.max(2, w.floors[lot] - 6) }) }
+      if (scene.lot === 'yes') { me.money = 60; say({ type: 'haggle', playerId: lot, price: w.floors[lot] }) }
+      if (scene.lot === 'over') for (let i = 0; i < 3; i++) say({ type: 'haggle', playerId: lot, price: 2 })
+      if (scene.lot === 'ask') me.money = 80
+      if (scene.offered) {
+        const a = g.managers[1]; me.money = 30; a.money = 30; w.bots = []
+        out: for (const give of Object.values(a.team)) for (const get of Object.values(me.team)) if (!D.act(g, 'm1', { type: 'offer', to: 'me', give: give.playerId, get: get.playerId, cash: 4 }, t, rng, false)) break out
+        w.news.push({ from: 'm1', with: null, in: w.lots[0], out: me.team.PG.playerId })
+      }
+      w.bots = []
     }
     // Move the clocks so that "now" is `elapsed` ms after the moment reached.
     let from = t
@@ -282,7 +298,24 @@ const SCENES = [
   { name: 'sold-nobody', until: 'sold', nobody: true },
   { name: 'sold-lasts', managers: 4, until: 'last', manyLasts: true },
   { name: 'back', until: 'sold', sales: 3 },
-  { name: 'done-improved', story: 'underdog', until: 'done', managers: 3 },
+  { name: 'done-improved', story: 'underdog', until: 'done', managers: 3, settings: { winner: 'score', judge: 'improved' } },
+  { name: 'done-score', until: 'done', managers: 4, settings: { winner: 'score' } },
+  { name: 'half', until: 'half', managers: 4, wait: 3400 },
+  { name: 'trade', until: 'trade', managers: 3 },
+  { name: 'trade-offer', until: 'trade', managers: 3, offered: true },
+  { name: 'trade-mine', until: 'trade', managers: 3, after: async p => { const b = p.locator('.seg >> text=Your team'); if (await b.count()) await b.click() } },
+  { name: 'trade-teams', until: 'trade', managers: 3, after: async p => { const b = p.locator('.seg >> text=Other teams'); if (await b.count()) await b.click() } },
+  { name: 'trade-draft', until: 'trade', managers: 3, after: async p => { const b = p.locator('.seg >> text=Other teams'); if (await b.count()) await b.click(); await p.click('[aria-label="Other teams"] .lotbtn >> nth=1'); await p.click('.sheet .lotbtn >> nth=0') } },
+  ...['ask', 'no', 'yes', 'over'].map(lot => ({ name: `trade-lot-${lot}`, until: 'trade', managers: 3, lot, after: async p => { await p.click('[aria-label="On the market"] li:nth-child(1) .lotbtn') } })),
+  { name: 'trade-watch', until: 'trade', managers: 3, you: null },
+  { name: 'season', story: 'race', until: 'season', managers: 4, wait: 3400 },
+  { name: 'season-three', until: 'season', managers: 3, wait: 3400 },
+  { name: 'playoffs-start', until: 'playoffs', managers: 4 },
+  { name: 'playoffs-semis', until: 'playoffs', managers: 4, nights: 3, wait: 3000 },
+  { name: 'playoffs-running', until: 'playoffs', managers: 4, nights: 3 },
+  { name: 'playoffs-final', until: 'playoffs', managers: 4, final: 3, wait: 3000 },
+  { name: 'playoffs-end', until: 'playoffs', managers: 2, final: 4, wait: 3000 },
+  { name: 'done-two', until: 'done', managers: 2 },
   { name: 'done-debt', ...debt, until: 'done' },
   ...both.flatMap(mode => [
     { name: 'study', mode, until: 'study' },
@@ -290,7 +323,7 @@ const SCENES = [
     { name: 'teams', mode, until: 'teams', sales: 9 },
     { name: 'wheel', mode, until: 'wheel', elapsed: 1200, wait: 300 },
     { name: 'countdown', mode, until: 'open', elapsed: -2600, wait: 500 },
-    { name: 'sold', mode, until: 'sold', replay: mode === 'nailbiter' },
+    { name: 'sold', mode, until: 'sold', replay: mode === 'nailbiter', wait: 2500 }, { name: 'sold-before', mode, until: 'sold' },
     { name: 'last', mode, until: 'last' },
     { name: 'sheet', mode, until: 'open', elapsed: 2000, after: click('.ib.text') },
     { name: 'done', mode, until: 'done', managers: 4 },
@@ -383,6 +416,31 @@ try {
   }
   const sent = page => page.evaluate(() => window.__sent.filter(m => m.t === 'act').map(m => m.action))
   const must = (ok, why) => { if (!ok) throw new Error(why) }
+  // The two pictures of the result: the right size, and not empty. They are saved beside the screenshots.
+  for (const [name, scene] of [['season', { managers: 4 }], ['two', { managers: 2, settings: { bench: 3 } }], ['score', { managers: 3, settings: { winner: 'score', bench: 0 } }]]) expect('act-picture-' + name, { until: 'done', ...scene }, async p => {
+    for (const label of ['Share my team', 'Share the result']) {
+      const b = p.locator(`button:has-text("${label}")`); await b.waitFor(); await p.waitForFunction(x => ![...document.querySelectorAll('button')].find(y => y.textContent.includes(x)).disabled, label)
+      const [file] = await Promise.all([p.waitForEvent('download'), b.click()]), path = join(out, `picture-${name}-${file.suggestedFilename()}`)
+      await file.saveAs(path); const data = await readFile(path)
+      must(data.readUInt32BE(16) === 1080 && data.readUInt32BE(20) === 1350, 'the picture has the wrong size'); must(data.length > 60_000, 'the picture is empty')
+    }
+  })
+  expect('act-trade', { until: 'trade', managers: 3, lot: 'ask' }, async p => {
+    // From the first offer to the new man in the five, with nothing but taps.
+    const name = (await p.locator('[aria-label="On the market"] li:last-child b').first().textContent()).trim()
+    await p.click('[aria-label="On the market"] li:last-child .lotbtn')
+    for (let i = 0; i < 3 && await p.locator('.sheet >> text=/^Offer \\$/').count(); i++) { for (let k = 0; k < 3; k++) if (await p.locator('[aria-label="Your offer: 10 more"]').isEnabled()) await p.click('[aria-label="Your offer: 10 more"]'); await p.click('.sheet .btn.big'); await p.waitForTimeout(150) }
+    must((await sent(p)).some(a => a.type === 'haggle'), 'no offer sent')
+    await p.waitForSelector('text=Who makes room')
+    await p.click('.sheet .lotbtn:not(:disabled) >> nth=0'); await p.waitForSelector('text=plays for you now'); must(await p.locator(`text=${name} plays for you now`).count(), 'the wrong player came')
+    await p.click('.sheet .close'); await p.waitForSelector('text=You may make 1 more trade')
+  })
+  expect('act-trade-offer', { until: 'trade', managers: 3, offered: true }, async p => {
+    await p.click('text=Other price'); await p.waitForSelector('text=Offer to Raka'); await p.click('[aria-label="Money you add: 2 less"]'); await p.click('text=Send the offer')
+    await p.waitForSelector('text=Your offer to Raka'); must((await sent(p)).at(-1).type === 'offer', 'no counter offer'); await p.click('text=Take it back'); must(!(await p.locator('.offer').count()) || await p.waitForSelector('.offer', { state: 'detached' }) === null, 'the offer stays')
+  })
+  expect('act-trade-accept', { until: 'trade', managers: 3, offered: true }, async p => { await p.click('text=Accept'); await p.waitForSelector('text=You may make 1 more trade') })
+  expect('act-skip', { until: 'playoffs', managers: 4, nights: 2 }, async p => { await p.click('text=Skip to the champion'); await p.waitForSelector('.screen.ph-done') })
   expect('act-bid', { until: 'open', elapsed: 1000 }, async p => {
     await p.click('.quick button >> nth=1'); await p.waitForSelector('text=You lead at')
     must((await sent(p))[0].type === 'bid', 'no bid sent')

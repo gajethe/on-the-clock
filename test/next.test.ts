@@ -10,7 +10,7 @@ import { bigMarket, ranked } from '../src/shared/value'
 
 const seeded = (a: number) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 }
 const start = (n: number, over: Partial<Settings> = {}, seed = 1, club?: string) => newGame(
-  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}`, paddle: i + 1, bot: true, ...(club && { club }) })), STARTER, { ...DEFAULT_SETTINGS, bench: 0, studySec: 0, ...over }, 0, seeded(seed))
+  Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `M${i}`, paddle: i + 1, bot: true, ...(club && { club }) })), STARTER, { ...DEFAULT_SETTINGS, winner: 'score', bench: 0, studySec: 0, ...over }, 0, seeded(seed))
 const to = (g: GameState, test: () => boolean, rng = seeded(5)) => { for (let i = 0; !test(); i++) { if (i > 20_000 || nextAt(g) === null) throw new Error('never got there'); tick(g, nextAt(g)!, rng) } }
 const named = (name: string) => ranked(STARTER).find(p => p.name.includes(name))!
 const offer = (g: GameState, slot: string) => g.players.filter(p => !p.owner && p.slot === slot && !p.last)
@@ -74,7 +74,7 @@ describe('hidden budgets', () => {
   it('gives an old room without these settings the safe ones', () => {
     const { bench: _, showMoney: __, tax: ___, ...old } = DEFAULT_SETTINGS
     expect(cleanSettings(old)).toMatchObject({ bench: 0, tax: false, showMoney: false })
-    expect(cleanSettings({ ...DEFAULT_SETTINGS, bench: 4 })).toBeNull(); expect(cleanSettings({ ...DEFAULT_SETTINGS, showMoney: 'yes' })).toBeNull()
+    expect(cleanSettings({ ...DEFAULT_SETTINGS, winner: 'score', bench: 4 })).toBeNull(); expect(cleanSettings({ ...DEFAULT_SETTINGS, showMoney: 'yes' })).toBeNull()
   })
 })
 
@@ -137,7 +137,7 @@ describe('players changed before the first lot', () => {
     }
   })
   it('takes these messages from the room owner only, and nothing broken', () => {
-    const room = new Room(createRoom('ABCDE', 0, { ...DEFAULT_SETTINGS, studySec: 60 }), seeded(1)), ids = ['a', 'b'].map((n, i) => room.handle(null, 'w', { t: 'join', token: 'x'.repeat(20), name: n }, 0, 'h' + i).seat!)
+    const room = new Room(createRoom('ABCDE', 0, { ...DEFAULT_SETTINGS, winner: 'score', studySec: 60 }), seeded(1)), ids = ['a', 'b'].map((n, i) => room.handle(null, 'w', { t: 'join', token: 'x'.repeat(20), name: n }, 0, 'h' + i).seat!)
     room.presence(new Set(ids), 0); expect(room.handle(ids[0]!, 'w', { t: 'start' }, 0).error).toBeUndefined()
     const msg = parseMsg(JSON.stringify({ t: 'add', slot: 'C', to: null, player: man() }))!
     expect(room.handle(ids[1]!, 'w', msg, 0).error).toMatch(/owner/); expect(room.handle(ids[0]!, 'w', msg, 0).error).toBeUndefined()

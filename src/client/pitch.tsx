@@ -65,7 +65,7 @@ export function Pitch({ g, m }: { g: GameView; m: Manager }) {
     if (!s) return {}
     if (s.how === 'squad') return { id: s.playerId }
     if (s.how === 'last' && !s.price) return { id: s.playerId, line: 'G League' }
-    const price = s.how === 'won' ? money(s.price) : `${s.how === 'last' ? 'Last' : 'Floor'} ${money(s.price)}`
+    const price = s.how === 'won' || s.how === 'trade' ? money(s.price) : `${s.how === 'last' ? 'Last' : 'Floor'} ${money(s.price)}`
     return { id: s.playerId, line: price, ...((fresh.includes(s.playerId) || withClubs(g)) && { tone: 'new' as const }) }
   }} />
 }

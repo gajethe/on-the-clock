@@ -51,15 +51,18 @@ function noise(at: number, len: number, freq: number, vol: number) {
 }
 const ready = () => !muted && ctx?.state === 'running' && !document.hidden
 
-export type Sound = 'spin' | 'beep' | 'go' | 'bid' | 'sold' | 'win'
+export type Sound = 'spin' | 'beep' | 'go' | 'bid' | 'hammer' | 'horn' | 'win' | 'crowd' | 'reveal'
 export function play(s: Sound) {
   if (!ready()) return
   if (s === 'spin') for (let i = 0; i < 18; i++) noise(i * i * .009, .03, 2600, .4)
   if (s === 'beep') tone(660, 0, .12, .07, 'triangle')
   if (s === 'go') tone(1320, 0, .3, .08, 'triangle')
   if (s === 'bid') { tone(880, 0, .07, .06, 'triangle'); tone(1320, .06, .09, .06, 'triangle') }
-  if (s === 'sold') { tone(233, 0, .55, .07, 'sawtooth'); tone(294, 0, .55, .05, 'sawtooth'); tone(349, 0, .55, .04, 'square') }   // the horn
-  if (s === 'win') { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .13, .28, .07, 'triangle')); noise(.3, 1.3, 900, .25) }
+  if (s === 'hammer') for (const at of [0, .19]) { tone(150, at, .12, .3, 'sine'); tone(92, at, .16, .3, 'triangle'); noise(at, .05, 1500, .9) }   // wood on wood, twice
+  if (s === 'horn') { tone(233, 0, .7, .07, 'sawtooth'); tone(294, 0, .7, .05, 'sawtooth'); tone(349, 0, .7, .04, 'square') }
+  if (s === 'crowd') { noise(0, 2.6, 700, .3); noise(.2, 2.1, 1500, .16) }
+  if (s === 'reveal') { tone(988, 0, .09, .06, 'triangle'); tone(1319, .08, .22, .06, 'triangle') }
+  if (s === 'win') { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .13, .28, .07, 'triangle')); noise(.3, 2.8, 900, .3) }
 }
 /** The falling price: `heat` runs from 0 at the start to 1 at the floor. */
 export const tick = (heat: number) => { if (ready()) tone(420 + heat * 1100, 0, .05, .05 + heat * .05) }

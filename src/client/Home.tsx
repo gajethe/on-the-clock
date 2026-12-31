@@ -10,7 +10,8 @@ const HOW = [
   ['Read the pool', 'Plan your five. The last option at each position stays hidden.'],
   ['Win the auction', 'A light picks the position. Classic: bids go up, the highest wins. Nail-Biter: the price drops, hold your nerve, or press first and own it.'],
   ['Missed out', 'The last manager with an open position takes the hidden player at a fixed price.'],
-  ['Make your case', 'Show your roster, argue about it, and vote for the best one.'],
+  ['Make your case', 'Show your roster, argue about it, and vote. The votes bring the crowd behind a team.'],
+  ['Play the season', 'After 41 games the trade window opens: sign, sell and trade. Then the playoffs, best of seven.'],
 ]
 
 export function Home() {
