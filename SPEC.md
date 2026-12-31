@@ -7,7 +7,7 @@ An online NBA auction for 2 to 4 friends. `src/shared/` holds all rules and is p
 - Bids go up in steps of $2m and every price is even. Quick buttons: +2, +4, +10.
 - **Classic**: 30 s, +5 s when a bid comes under the last 10 s. **Nail-Biter**: the price drops $2m at a time, the first press buys.
 - The first press or the last bid is **final**. No card may block a rival or take a player he has bought.
-- Winner: 75 points for the squad rating and 25 for the vote (not for your own team, watchers count as one vote). See "Squad rating".
+- Winner: the champion of the season (default), or by score: 75 points for the squad rating and 25 for the vote. See "The season" and "Squad rating". Nobody votes for his own team, watchers count as one vote.
 - Host: the computer, or the room owner, who then does not bid.
 
 ## Players and prices (`value.ts`, `draw.ts`, `data/README.md`)
@@ -39,6 +39,27 @@ Blank slate only; in a team story the league stays whole. The host picks one the
 - "Most improved" stories count the rating minus 60% of the rating the team came with.
 - During the auction everybody sees the four checks of the own five and what the player on the clock would do to it. Skill marks are public, the rating is not.
 
+## The season (`season.ts`, `midseason.ts`)
+Default winner. After the show: 41 games, a trade window, the vote, 41 more games, then best-of-seven playoffs.
+- A game: rating difference plus chance with a spread of 6.25 points, half of what a real NBA game has, and 1.25 points for the home side. The best squad on paper wins the title about four times in five.
+- Every player gets a line for the first half (points, rebounds, assists, season rating) and a form: hot, good, steady, poor, cold. Form moves his impact for the rest of the season.
+- The vote brings the crowd: up to 2.5 rating points from the second half on. No vote with two managers.
+- Four managers: semifinals and Finals. Three: the best record waits in the Finals. Two: only the Finals. The better record has home court.
+- The room owner can skip to the champion.
+
+## The trade window (`trade.ts`, `midseason.ts`)
+180 seconds, up to two trades each (house rule 0 to 4; 0 = no window).
+- Twelve players of other teams are on the market. A team names a price above his worth, listens to three offers and has a floor it never tells. A hopeless offer makes it stubborn.
+- Whoever comes takes the place of one of yours, starter or bench, who can play there. The bank pays 80% of the leaving player's worth, moved by his form (hot 120%, good 110%, poor 90%, cold 80%).
+- Managers trade with each other: one player for one player plus money either way. Both sides must agree. The league stops a trade when one side gives over 40% more than it gets.
+- The worth of a player on the market, the floors, other people's talks and offers are in no view.
+
+## The friends' history (`history.ts`, class `Group` in `worker.ts`)
+- The room owner names a group in the lobby or on the result page and gets a code of eight characters. Everybody with a seat gets the code; it is the only key to the page `/g/CODE`.
+- Every finished game of the room is kept once: names as typed, story, squads, prices, results. No pictures, addresses or accounts. At most 300 games; a group without a game goes away after 60 days.
+- The page counts titles, Finals, games and the average record per name (computers left out), the best and worst buy against the real worth, the most expensive player, the longest bidding war and the best squad.
+- The browser that made the group may put two names together (never two people of one game), remove a game and delete everything.
+
 ## Team stories (`clubs.ts`)
 The rebuild (Kings), title race, the verdict (Clippers), fallen giant (Bucks), last dance (Warriors), underdogs, your own story. A manager starts with a real team and the room its payroll leaves under the second apron, plus or minus the story's money.
 1. A front office card for everybody.
@@ -47,10 +68,12 @@ The rebuild (Kings), title race, the verdict (Clippers), fallen giant (Bucks), l
 4. No weak last options here. The best of a position open above their worth. A famous team is offered better players, and a superstar only comes up when somebody could pay for him.
 5. The finance card comes once after 1 or 2 positions and again near the end (`cardsAt`, in no view).
 6. The spare players, line by line; the bank trades for whoever is in debt; a last call for places still open; then somebody from the G League.
-7. The bench auction, the show, the vote.
+7. The bench auction, the show, the season.
+
+**Head start** (title race and underdogs, house rule "Help the weaker roster"): the weaker team gets rating points for the season, worked out from its best players, its rating and its money (`headStarts`), rounded to half a point and shown in the lobby. It never counts in the squad rating itself.
 
 ## What a browser may never see
-Hidden last options, the queue, sealed bids, a rival's plan, pick or budget (unless the house rule shows budgets), who else could be on offer, when the finance card comes, the squad rating before the vote is over, tokens. `test/online.mjs` checks every view.
+Hidden last options, the queue, sealed bids, a rival's plan, pick or budget (unless the house rule shows budgets), who else could be on offer, when the finance card comes, the squad rating before the end, the exact form of a player, coming games, the group code (for watchers), tokens. `test/online.mjs` checks every view.
 
 ## Server
 `room-core.ts` is pure, `worker.ts` is Cloudflare: one Durable Object per room, alarms at `nextAt(game)`, one save per change, rooms live 24 h. Everything from a client is hostile. `now` is read before anything is awaited. The game pauses when no person is online. The list has its own storage key and is never sent as a whole, except to the owner who edits it.
