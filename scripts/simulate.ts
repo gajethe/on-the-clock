@@ -18,7 +18,7 @@ for (const theme of themes) {
       t.min += now / 60000 / N; t.lots += g.results.length / N
       for (const r of g.results) { const p = P(r.playerId), x = r.result; if (!x.managerId) t.unsold += 1 / N; else { if (x.price <= (g.settings.mode === 'classic' ? p.start : (p.low ?? 4))) t.open += 1 / N; if (isPlace(p.slot)) { t.benchPrice += x.price; t.benchN++ } } }
       t.dear += Math.max(0, ...g.results.map(r => r.result.price)) / N
-      for (const m of g.managers) { t.left += m.money / n / N; t.start += m.startMoney / n / N; t.sold += m.sold.length / n / N; for (const x of Object.values(m.team)) { if (x!.how === 'last') t.last += 1 / n / N; if (x!.how === 'won') t.bought += 1 / n / N; if (P(x!.playerId).club === 'G League') t.kid += 1 / n / N }; t.up += g.outcome!.strength[m.id]! / Math.max(1, m.startStrength) / n / N }
+      for (const m of g.managers) { t.left += m.money / n / N; t.start += m.startMoney / n / N; t.sold += m.sold.length / n / N; for (const x of Object.values(m.team)) { if (x!.how === 'last') t.last += 1 / n / N; if (x!.how === 'won') t.bought += 1 / n / N; if (P(x!.playerId).club === 'G League') t.kid += 1 / n / N }; t.up += (g.outcome!.rating[m.id]!.net - m.startStrength) / n / N }
       wins[g.managers.findIndex(m => m.id === g.outcome!.winnerId)]++
       if (k < 1) prices.push(...g.results.slice(0, 40).map(r => `${P(r.playerId).name.split(' ').at(-1)} ${P(r.playerId).slot} w${P(r.playerId).value} ${P(r.playerId).start}>${r.result.price}${r.result.managerId ?? '-'}`))
     }
