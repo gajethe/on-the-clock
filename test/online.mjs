@@ -50,6 +50,17 @@ function checkView(room, raw) {
     if (g.stage === 'setup' && g.sale && !LINES.includes(g.sale.slot)) for (const m of g.managers) { assert.equal(m.bench.length, 0, 'a bench is shown while the team places are decided'); assert(Object.values(m.cover ?? {}).every(v => v === '?'), 'the bench option is named') }
     assert(!('cardsAt' in g), 'the view says when the finance cards come')
   }
+  if (g.window) {
+    assert(!Object.keys(g.window.floors).length && !g.window.bots.length, 'the lowest prices or the computers\' plans are in the view')
+    assert(Object.keys(g.window.talks).every(k => k === room.you), 'somebody else\'s talks')
+    assert(g.window.offers.every(o => o.from === room.you || o.to === room.you), 'somebody else\'s offer')
+    if (g.phase === 'trade') for (const p of g.players) if (g.window.lots.includes(p.id)) assert(!('value' in p) && !('salary' in p), 'the worth of a player on the market')
+  }
+  if (g.season) {
+    assert(!raw.includes('"z":'), 'the exact form')
+    if (g.phase !== 'done') assert(!g.season.mvp && !g.season.order.length && g.season.series.every(s => s.games.length <= g.season.night), 'the end of the season is given away')
+    if (g.phase === 'half' || g.phase === 'trade') assert(!g.season.table && !g.season.series.length, 'the second half is given away')
+  }
   const r = g.round
   if (!r) return
   assert(!('sealedBids' in r), 'sealed bids in the view')
@@ -81,6 +92,8 @@ class Client {
     frames++
     this.room = msg.room
     this.offset = msg.room.serverNow - Date.now()
+    if (this.game?.phase === 'half') this.before ??= structuredClone(this.game.managers.find(m => m.id === msg.room.you) ?? null)
+    if (this.game) (this.phases ??= new Set()).add(this.game.phase)
     checkView(msg.room, raw)
     this.plan()
   }
@@ -117,7 +130,9 @@ class Client {
       if (m && !g.ready.includes(me) && (!g.sale.open || this.mine)) this.act({ type: 'ready' })
       return
     }
-    if (['cards', 'study', 'teams', 'show'].includes(g.phase)) {
+    if (g.phase === 'trade' && m && !g.ready.includes(me) && this.trade(g, m)) return
+    if (g.phase === 'playoffs' && this.skips) return this.act({ type: 'skip' })
+    if (['cards', 'study', 'teams', 'show', 'half', 'trade', 'season'].includes(g.phase)) {
       if (this.room.settings.host === 'owner') { if (me === this.room.owner && g.until === null) this.act({ type: 'next' }) }
       else if (m && !g.ready.includes(me)) this.act({ type: 'ready' })
       return
@@ -135,6 +150,32 @@ class Client {
     } else if (r.leaderId !== me && !r.passed.includes(me)) {
       this.act(r.bids.length < 2 && leastBid(r) <= limit ? { type: 'bid', amount: leastBid(r) } : { type: 'pass' })
     }
+  }
+  /** Says yes to one offer, makes one himself and buys one player from the market. True while he is still at it. */
+  trade(g, m) {
+    const w = g.window, p = id => g.players.find(x => x.id === id), left = g.settings.deals - m.deals.length
+    if (left < 1) return false
+    const mine = w.offers.find(o => o.to === m.id)
+    if (mine) { this.act({ type: 'answer', id: mine.id, yes: !this.said }); this.said = true; return true }
+    const talk = Object.entries(w.talks[m.id] ?? {}).find(([id, t]) => t.agreed !== undefined && w.lots.includes(id))
+    if (talk && !this.landed) {
+      const place = p(talk[0]).position
+      const out = all(m).map(s => s.playerId).filter(id => p(id).position === place && !m.locked.includes(id)).sort((a, b) => (p(b).value ?? 0) - (p(a).value ?? 0))[0]
+      this.landed = true
+      if (out) { this.act({ type: 'land', playerId: talk[0], out }); return true }
+    }
+    if (!this.asked) {
+      const id = w.lots.filter(id => w.asks[id] <= m.money).sort((a, b) => w.asks[b] - w.asks[a])[0] ?? w.lots.toSorted((a, b) => w.asks[a] - w.asks[b])[0]
+      this.asked = true; this.act({ type: 'haggle', playerId: id, price: w.asks[id] }); return true
+    }
+    const to = g.managers.find(x => x.id !== m.id && !x.bot && x.deals.length < g.settings.deals)
+    if (!this.offered && to) {
+      this.offered = true
+      const give = all(m).map(s => s.playerId).find(id => p(id).value >= 6 && all(to).some(s => p(s.playerId).position === p(id).position))
+      const get = give && all(to).map(s => s.playerId).filter(id => p(id).position === p(give).position).sort((a, b) => Math.abs(p(a).value - p(give).value) - Math.abs(p(b).value - p(give).value))[0]
+      if (get) { this.act({ type: 'offer', to: to.id, give, get, cash: 0 }); return true }
+    }
+    return false
   }
   play() { this.auto = true; this.plan() }
   stop() { this.auto = false; clearTimeout(this.timer); this.timer = null }
@@ -194,16 +235,28 @@ async function finish(label, { people, owner }) {
     assert.deepEqual(c.game.outcome, owner.game.outcome)
   }
   const g = owner.game
-  for (const m of g.managers) {
-    assert.equal(Object.keys(m.team).length, 5, 'a team is not full'); assert.equal(Object.keys(m.subs).length, g.settings.bench, 'a bench is not full')
+  const court = g.settings.winner === 'playoffs'
+  for (const end of g.managers) {
+    assert.equal(Object.keys(end.team).length, 5, 'a team is not full'); assert.equal(Object.keys(end.subs).length, g.settings.bench, 'a bench is not full')
+    const mine = people.find(c => c.room.you === end.id)?.before
+    if (mine) assert.equal(end.money, mine.money + end.deals.reduce((n, d) => n + d.got - d.paid, 0), 'the trades do not add up')
+    const m = mine ?? end
+    if (m.deals.length) { assert(m.money >= 0); continue }   // the money of a computer before its trades is in no view
     const cards = m.cards.reduce((n, c) => n + c.money + (c.bonus?.paid ?? 0), 0), sales = m.sold.filter(x => x.why !== 'board').reduce((n, x) => n + x.price, 0)
     const want = m.startMoney + cards + sales - all(m).reduce((n, x) => n + x.price, 0)
     // Only an emergency loan for somebody deep in debt may add money.
     assert(m.money >= 0 && (m.money === want || (withTeams(g) && m.money > want)), `the money does not add up: ${m.money}, expected ${want}, ${JSON.stringify([m.cards.map(c => [c.effect, c.money]), m.sold])}`)
   }
+  if (court) {
+    assert.equal(g.outcome.by, 'court'); assert.equal(g.season.order.length, g.managers.length); assert.equal(g.outcome.winnerId, g.season.order[0])
+    const final = g.season.series.at(-1), wins = id => final.games.filter(x => (x.a > x.b ? final.a : final.b) === id).length
+    assert.equal(Math.max(wins(final.a), wins(final.b)), 4, 'the Finals are not over'); assert.equal(wins(g.season.order[0]), 4, 'the champion lost the Finals')
+    for (const t of [g.season.half, g.season.table]) assert(t, 'a table is missing')
+    for (const k of ['half', 'season', 'playoffs', ...(g.settings.deals ? ['trade'] : [])]) assert(people.some(c => c.phases.has(k)), `no ${k} was seen`)
+  }
   assert.equal(new Set(g.managers.flatMap(m => all(m).map(x => x.playerId))).size, (5 + g.settings.bench) * g.managers.length)
   const how = g.results.reduce((n, r) => ({ ...n, [r.result.how]: (n[r.result.how] ?? 0) + 1 }), {})
-  ok(`full game to done: ${label} (${g.results.length} rounds ${JSON.stringify(how)}, winner by ${g.outcome.by})`)
+  ok(`full game to done: ${label} (${g.results.length} rounds ${JSON.stringify(how)}, winner by ${g.outcome.by}, ${g.managers.reduce((n, m) => n + m.deals.length, 0)} trades)`)
 }
 
 // ---------- the door ----------
@@ -294,7 +347,7 @@ async function photoCheck({ owner }) {
 
 // ---------- games ----------
 async function sealedGame() {
-  const x = await room(['cat', 'dan'], 0, { sealedFinal: true })
+  const x = await room(['cat', 'dan'], 0, { sealedFinal: true, winner: 'score' })
   await upload(x)
   await start(x)
   await photoCheck(x)
@@ -370,6 +423,7 @@ async function nailGame() {
 
 async function bigGame() {
   const x = await room(['gus', 'hal', 'ivy'], 1, { studySec: 60, bench: 3 })
+  x.owner.skips = true
   await start(x)
   const [gus, hal] = x.people, center = () => gus.game.players.find(p => p.slot === 'C' && !p.last)
   for (const m of [{ t: 'options', slot: 'C' }, { t: 'redraw', slot: null }, { t: 'swap', playerId: center().id, to: null }]) await hal.refused(m, /owner/)
