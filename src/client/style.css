@@ -201,8 +201,8 @@ details[open] > summary > .icon { transform: rotate(180deg); }
 .paper, .ticket, .panel { --hot: #8F2A12; --cold: #1F4E78; }
 
 /* ---------- the player on the clock: jersey on his team's colour, a printed strip, the facts ---------- */
-.ticket { display: grid; grid-template-columns: 36% minmax(0, 1fr); grid-template-rows: 1fr auto; width: 100%; text-align: left; position: relative; background: var(--steel); color: var(--ink); --muted: var(--lead); --rule: #ABAAA2; border-radius: 12px; overflow: hidden; }
-.ticket .plate { grid-row: 1 / 3; display: grid; place-items: center; position: relative; min-height: clamp(168px, 25vh, 236px); background: var(--panel, var(--raised)); }
+.ticket { display: grid; grid-template-columns: 88px minmax(0, 1fr); grid-template-rows: auto; width: 100%; text-align: left; position: relative; background: var(--steel); color: var(--ink); --muted: var(--lead); --rule: #ABAAA2; border-radius: 12px; overflow: hidden; }
+.ticket .plate { grid-row: 1; display: grid; place-items: center; position: relative; min-height: 104px; background: var(--panel, var(--raised)); }
 .ticket .plate .face { width: 100%; justify-content: center; position: static; }
 .ticket .plate .face > .shirt { width: min(92%, 21vh); height: auto; }
 .ticket .plate .face.photo img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
@@ -214,15 +214,17 @@ details[open] > summary > .icon { transform: rotate(180deg); }
 .from { font-size: 15px; line-height: 1.3; display: flex; flex-wrap: wrap; gap: 0 12px; }
 .award { font-size: 13px; line-height: 1.3; color: var(--lead); }
 .note { font-weight: 600; }
-.ticket .figures { display: flex; flex-wrap: wrap; gap: 8px 12px; border-top: 1px solid var(--rule); margin: 0 12px; padding: 8px 0 12px; }
+.ticket .figures, .ticket .skills { grid-column: 1 / 3; }
+.ticket .skills { border-top: 1px solid var(--rule); margin: 0 12px; padding: 8px 0 12px; }
+.ticket .figures { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 8px; border-top: 1px solid var(--rule); margin: 0 12px; padding: 8px 0; }
 .figures { display: flex; gap: 8px; }
-.figures > span { display: flex; flex-direction: column; min-width: 44px; flex: 0 0 auto; }
+.figures > span { display: flex; flex-direction: column; min-width: 40px; flex: 0 0 auto; }
 .figures b { font: 600 20px/1.1 var(--cond); white-space: nowrap; }
 .figures i { font-size: 12px; color: var(--muted); line-height: 1.2; }
 .ticket:disabled { color: var(--ink); }
 .ticket.flip { animation: hang .36s var(--ease); }
 @keyframes hang { from { transform: translateY(-12px); opacity: 0; } }
-.ticket .stamp { position: absolute; left: 0; right: 0; bottom: 12px; margin: auto; width: max-content; background: var(--strip); color: var(--ink); border-radius: 4px; padding: 4px 16px; font: 600 24px/1.2 var(--cond); box-shadow: 0 2px 6px rgb(0 0 0 / .4); transform: rotate(-3deg); animation: slap .24s var(--ease) backwards .1s; }
+.ticket .stamp { position: absolute; left: 8px; bottom: 8px; width: max-content; background: var(--strip); color: var(--ink); border-radius: 4px; padding: 2px 8px; font: 600 18px/1.2 var(--cond); box-shadow: 0 2px 6px rgb(0 0 0 / .4); transform: rotate(-3deg); animation: slap .24s var(--ease) backwards .1s; }
 @keyframes slap { from { transform: rotate(-3deg) scale(1.500); opacity: 0; } }
 
 /* ---------- auction ---------- */
@@ -317,8 +319,7 @@ details[open] > summary > .icon { transform: rotate(180deg); }
 .catalogue .rows > li:first-child { border-top: 0; }
 .prow .num { flex: none; text-align: right; font-size: 15px; }
 .cat-head > span:nth-of-type(1), .prow .grow + .num { width: 24px; }
-.cat-head > span:nth-of-type(2), .prow .grow + .num + .num { width: 44px; }
-.cat-head > span:nth-of-type(3), .prow .grow + .num + .num + .num { width: 52px; }
+.cat-head > span:nth-of-type(2), .prow .grow + .num + .num { width: 52px; }
 .prow .num.strong { font-weight: 600; }
 .hidden { min-height: 44px; display: flex; align-items: center; }
 .study-top { align-items: flex-start; gap: 16px; }
@@ -393,9 +394,9 @@ details[open] > summary > .icon { transform: rotate(180deg); }
 .sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
 .sheet-body > * { flex: none; }
 .who-is { display: flex; gap: 16px; align-items: center; }
-.who-is .face > .shirt { width: 96px; height: 96px; }
-.who-is .face.photo img { width: 88px; height: 110px; }
-.who-is .face.photo > .shirt { width: 48px; height: 48px; margin-left: -16px; }
+.who-is .face > .shirt { width: 64px; height: 64px; }
+.who-is .face.photo img { width: 64px; height: 80px; }
+.who-is .face.photo > .shirt { width: 36px; height: 36px; margin-left: -16px; }
 .deal { display: flex; flex-direction: column; gap: 8px; }
 .reason { font-size: 14px; }
 .cover { display: flex; align-items: center; gap: 8px; min-height: 44px; }
@@ -518,6 +519,20 @@ input[type=color]:not([type=file]) { width: 44px; min-height: 48px; padding: 4px
 .teamgrid > button { border: 1px solid var(--edge); border-radius: 8px; }
 .teamgrid > button[aria-pressed=true] { background: var(--strip); border-color: var(--strip); color: var(--ink); }
 
+/* ---------- what a player does: lamps in a row, like the clock ---------- */
+.skills { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+.skills > span { display: grid; grid-template-columns: 72px minmax(0, 1fr) 20px; align-items: center; gap: 8px; font-size: 13px; line-height: 1.2; }
+.skills i, .keys i { color: var(--muted); white-space: nowrap; }
+.skills b, .keys b, .keys i { text-align: right; font-variant-numeric: tabular-nums; }
+.meter { display: block; height: 10px; background: var(--rule); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), #0000 0 10%); }
+.meter > span { display: block; height: 100%; background: var(--ink); }
+.meter.high > span { background: var(--horn); }
+.sheet-body .skills { grid-template-columns: 1fr; }
+.sheet-body .skills > span { grid-template-columns: 96px minmax(0, 1fr) 24px; font-size: 15px; } .sheet-body .skills .meter { height: 16px; }
+.keys { display: grid; }
+.keys li { display: grid; grid-template-columns: minmax(0, 1fr) auto 80px 24px; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--rule); font-size: 14px; line-height: 1.2; }
+.keys li:first-child { border-top: 0; }
+
 /* ---------- how a squad is judged ---------- */
 .good { font-size: 14px; line-height: 1.3; font-weight: 600; }
 @media (max-width: 480px) { .ticket .note { font-size: 14px; line-height: 1.3; } }
@@ -540,11 +555,12 @@ input[type=color]:not([type=file]) { width: 44px; min-height: 48px; padding: 4px
   .top { min-height: 48px; padding-block: 0; }
   .paused { inset: 48px 0 0; }
   .stage { gap: 8px; }
-  .ticket .plate { min-height: 144px; }
+  .ticket .plate { min-height: 84px; }
+  .ticket .skills { gap: 4px 16px; padding-block: 4px 8px; } .ticket .skills > span { font-size: 12px; grid-template-columns: 62px minmax(0, 1fr) 16px; gap: 6px; } .ticket .figures { column-gap: 4px; } .ticket .skills .meter { height: 8px; }
   .ticket-text { padding: 8px 12px 4px; gap: 0; }
   .tname { font-size: 25px; padding-block: 4px; } .tname.long { font-size: 21px; }
   .from, .ticket .award, .what { font-size: 13px; }
-  .ticket .figures { padding-block: 4px 8px; }
+  .ticket .figures { padding-block: 4px; }
   .figures b { font-size: 17px; }
   .board { gap: 4px; }
   .lead { font-size: 14px; margin-bottom: 4px; }
@@ -592,14 +608,15 @@ input[type=color]:not([type=file]) { width: 44px; min-height: 48px; padding: 4px
   .screen:is(.ph-wheel, .ph-bidding, .ph-sold) .dock > * { max-width: none; }
   .price-row .secs { font-size: 88px; }
   .side { grid-column: 2; grid-row: 1 / 3; overflow-y: auto; padding: 4px 0 24px; display: flex; flex-direction: column; }
-  .body > .stage > .ticket { grid-template-columns: 34% minmax(0, 1fr); border-radius: 16px; }
-  .body > .stage > .ticket .plate { min-height: clamp(240px, 36vh, 340px); }
-  .body > .stage > .ticket .plate .face > .shirt { width: min(84%, 30vh); }
+  .body > .stage > .ticket { grid-template-columns: 200px minmax(0, 1fr); border-radius: 16px; }
+  .body > .stage > .ticket .plate { min-height: 200px; }
+  .body > .stage > .ticket .plate .face > .shirt { width: 76%; }
   .body > .stage > .ticket .plate .face.photo > .shirt { width: 34%; }
   .body > .stage > .ticket .ticket-text { padding: 24px 24px 12px; gap: 8px; }
   .body > .stage > .ticket .tname { font-size: 56px; margin-left: -24px; padding: 12px 24px; } .body > .stage > .ticket .tname.long { font-size: 44px; }
   .body > .stage > .ticket :is(.what, .from) { font-size: 17px; } .body > .stage > .ticket .award { font-size: 15px; }
-  .body > .stage > .ticket .figures { margin-inline: 24px; padding-block: 16px 20px; column-gap: 32px; }
+  .body > .stage > .ticket .figures { margin-inline: 24px; padding-block: 16px; column-gap: 32px; }
+  .body > .stage > .ticket .skills { margin-inline: 24px; padding-block: 16px 20px; gap: 12px 40px; } .body > .stage > .ticket .skills > span { grid-template-columns: 96px minmax(0, 1fr) 28px; font-size: 16px; } .body > .stage > .ticket .skills .meter { height: 16px; }
   .body > .stage > .ticket .figures b { font-size: 28px; }
   .body > .stage > .ticket .figures i { font-size: 14px; }
   .price { font-size: clamp(72px, 12vh, 120px); }
@@ -607,7 +624,7 @@ input[type=color]:not([type=file]) { width: 44px; min-height: 48px; padding: 4px
   .call.hammer { font-size: 36px; }
   .ph-bidding .dock .buy { height: clamp(112px, 17vh, 160px); }
   .lastbox .ticket { max-width: 560px; }
-  .stage.sold > .ticket .stamp { bottom: 28px; font-size: 36px; }
+  .stage.sold > .ticket .stamp { bottom: 16px; font-size: 26px; }
 
   .study .catalogue { display: block; columns: 2; column-gap: 56px; }
   .study .catalogue section { break-inside: avoid; margin-bottom: 24px; }

@@ -6,6 +6,7 @@ import { isPlace, placesFor, POSITIONS, type Form, type GameView, type Gem, type
 import { awardLine, Face, FormMark, photoOf, slotName } from './art'
 import { Icon } from './icons'
 import { marksLine } from './fit'
+import { barsNote, detailOf, KeyNumbers, Skills } from './stats'
 import { money, slotWord } from './lib'
 import type { Table } from './Room'
 
@@ -64,14 +65,11 @@ export function Details({ id, g, me, send, bottom, onClose }: { id: string; g: G
   const all = (x: Manager) => [...Object.values(x.team), ...Object.values(x.subs)]
   const signedBy = g.managers.find(x => all(x).some(s => s!.playerId === id && s!.how !== 'squad'))
   const paid = signedBy && all(signedBy).find(s => s!.playerId === id)!.price
-  const slot = starter ?? p.slot
+  const slot = starter ?? p.slot, d = detailOf(p)
   const facts: [string, string | undefined][] = [
     ['Position', slotName((p.position ?? slot) as Position)],
     ['Age', p.age === undefined ? undefined : String(p.age)],
-    ['Worth', p.value === undefined ? undefined : `${money(p.value)}${p.estimated ? ', estimated' : ''}`],
     ['Good at', marksLine(p) || undefined],
-    ['Real salary', p.salary === undefined ? undefined : money(p.salary)],
-    ['Opening price', p.last || p.start === undefined ? undefined : !p.start ? 'set when the bench starts' : `${money(p.start)}${p.dear ? ', his team does not want to let him go' : g.settings.tax && bigMarket(p.club) && p.startingPrice === undefined ? ', with big market tax' : ''}`],
     ['Last option price', p.last ? money(feeAt(p.slot, g.settings)) : undefined],
     [market ? 'A trade frees' : 'If you replace him', mine && (market || !!place) ? money(priceOf(p, g.settings, market)) : undefined],
     [signedBy ? `Paid by ${signedBy.id === me ? 'you' : signedBy.name}` : 'Paid', paid === undefined ? undefined : money(paid)],
@@ -107,10 +105,17 @@ export function Details({ id, g, me, send, bottom, onClose }: { id: string; g: G
           {why && <p class="reason">{locked && <Icon name="lock" size={16} />} {why}</p>}
         </div>
       )}
-      <dl class="rows">{facts.filter(([, v]) => v !== undefined).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      {d && <>
+        <h3>Skills</h3>
+        <Skills d={d} />
+        <h3>Key numbers</h3>
+        <KeyNumbers d={d} />
+        <p class="muted">{barsNote(p, d)}</p>
+      </>}
       {p.gem && <p class="gem"><b>Hidden gem</b> {gemText(p.gem)}</p>}
       <h3>Season by season</h3>
       {p.seasons?.length ? <Seasons list={p.seasons} /> : <p class="muted">No season numbers in this list</p>}
+      <dl class="rows">{facts.filter(([, v]) => v !== undefined).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     </Sheet>
   )
 }

@@ -16,4 +16,8 @@ against the real net rating of the team. It picks the better of two teams 78% of
 Too little playmaking (assist shares of the five under 65), too much (over 95) and a second big scorer made teams worse than their talent. Shooting and shot
 blocking added nothing beyond the players' own impact, so having none costs only half a point, by judgement.
 
+`details-2026-12-30.csv` holds the bars and key numbers of the player card, from the same season pages: this season with 150 minutes or more,
+otherwise the newest season that has them. `p_` columns are places from 0 to 99 among players of the position with 300 minutes this season (700 in a full one).
+A bar is half the number per game and half the rate per minute or chance. Shooting is true shooting and threes per 36 minutes.
+
 After a change: `npm run players`.

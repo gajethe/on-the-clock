@@ -14,7 +14,9 @@ An online NBA auction for 2 to 4 friends. `src/shared/` holds all rules and is p
 - **Worth** comes from four seasons, the newest heaviest. Class goes before form: a hot start can not lift a role player over a star, and an injury does not sink one.
 - **Form mark**: hot, cold, steady, few minutes, out. It is shown to everybody; it only says how this season compares with his own past.
 - Bids open at about 60% of the worth. Nail-Biter starts above the worth and stops at the last option price.
-- Worth, not salary, sets the price. Salary is shown, and counts when a team trades a player away.
+- Worth, not salary, sets the price. Salary counts when a team trades a player away.
+- **Nobody is told the worth before the sale.** The card, the player sheet and the player pool show what a player does and never his worth or salary. The opening price is only at the bidding. The host sees prices while he changes the options. After a sale the room hears if the price was over or under the worth.
+- The card has six bars (scoring, shooting, playmaking, rebounding, steals, blocks). A bar is the player's place from 0 to 99 among the players of his position in the league. A tap shows larger bars and twelve key numbers with their places.
 - House rule, off by default: players of big markets open a tenth higher.
 - Every position in a blank slate has as many options as managers; one is a hidden **last option** at $4m for whoever is left without a player.
 

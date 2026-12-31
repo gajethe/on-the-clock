@@ -117,7 +117,7 @@ function Offers({ g, me, send }: { g: Play['g']; me: string | null; send: Play['
   if (!lots.length) return <p>Nobody can pay for a new {slotWord(slot)} now. {g.sale!.call ? 'Somebody from the G League plays there.' : 'The place stays open until the last call.'}</p>
   const who = buyers.map(m => m.id === me ? 'you' : m.name), names = who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who.at(-1)}` : who[0]!
   const mine = !!me && g.sale!.picking && buyers.some(m => m.id === me) && !g.sale!.out.includes(me), pick = me ? g.sale!.picks[me] : undefined, limit = me ? g.limits[me] ?? 0 : 0
-  const facts = (p: ReturnType<typeof playerById>) => [p.club, p.age && `${p.age}`, p.value !== undefined && `worth ${money(p.value)}`, p.form && p.form !== 'steady' && formWord(p.form).toLowerCase(), seasonLine(p), p.dear && 'his team does not want to let him go'].filter(Boolean).join(' · ')
+  const facts = (p: ReturnType<typeof playerById>) => [p.club, p.age && `${p.age}`, p.form && p.form !== 'steady' && formWord(p.form).toLowerCase(), seasonLine(p), p.dear && 'his team does not want to let him go'].filter(Boolean).join(' · ')
   const go = (playerId: string | null) => send({ t: 'act', action: { type: 'pick', playerId } })
   void nail
   if (mine) return (
@@ -182,7 +182,7 @@ export function Market(t: Play & { wide: boolean }) {
   const short = Math.max(0, after.need - after.money), left = Math.max(0, m.maxSales - selling.length)
   const price = (id: string) => offerFor(playerById(g, id), g.settings)
   const forced = mustSell(g, m), locked = !!his && m.locked.includes(his), full = m.maxSales < 1
-  const facts = (id: string) => { const p = playerById(g, id); return [p.age && `${p.age}`, p.position ?? p.slot, p.value !== undefined && `worth ${money(p.value)}`].filter(Boolean).join(' · ') }
+  const facts = (id: string) => { const p = playerById(g, id); return [p.age && `${p.age}`, p.position ?? p.slot].filter(Boolean).join(' · ') }
   const decide = (sell: boolean, use: boolean) => send({ t: 'act', action: { type: 'decide', sell, use } })
   const mark = (s: Position) => {
     const id = m.team[s]?.playerId

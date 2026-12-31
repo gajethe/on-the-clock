@@ -35,3 +35,16 @@ ${out.join('\n')}
 \`
 `)
 console.log(out.length - 30, 'players')
+
+// The bars and the detailed numbers on the player card, from data/details-2026-12-30.csv.
+const [dh, ...dl] = readFileSync('data/details-2026-12-30.csv', 'utf8').trim().split(/\r?\n/), dk = cells(dh)
+const KEYS = ['pts', 'usage', 'ts', 'threes', 'ft', 'ast', 'tov', 'reb', 'stl', 'blk', 'off', 'def'], BARS = ['b_scoring', 'b_shooting', 'b_playmaking', 'b_rebounding', 'b_steals', 'b_blocks']
+const detail = dl.map(l => Object.fromEntries(cells(l).map((v, i) => [dk[i], v]))).map(r =>
+  [r.name, r.season, r.minutes, [r.fg, r.p3, r.ft_known === '1' ? r.ft : ''].join(','), BARS.map(k => r[k]).join(','), KEYS.map(k => k === 'ft' && r.ft_known === '0' ? '' : `${r[k]}:${r['p_' + k]}`).join(',')].join('|'))
+writeFileSync('src/client/details.ts', `// Made by scripts/players.mjs from data/. Do not edit.
+// name|season|minutes|field goals, threes, free throws in percent|bars, 0 to 99 in his position|${KEYS.join(', ')}, each with his place
+export const ROWS = \`
+${detail.join('\n')}
+\`
+`)
+console.log(detail.length, 'with details')

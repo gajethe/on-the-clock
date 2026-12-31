@@ -2,6 +2,7 @@ import { createContext } from 'preact'
 import { useContext, useState } from 'preact/hooks'
 import { isPlace, type Form, type PublicPlayer, type Slot } from '../shared/types'
 import { marksLine } from './fit'
+import { detailOf, percents, Skills } from './stats'
 import { money, slotWord } from './lib'
 
 /** Opens the details of a player, from any jersey, row or card. */
@@ -152,7 +153,8 @@ export const Plates = ({ m }: { m: number }) => <Led text={money(m).replace(/,/g
 export function Ticket({ p, head, note, stamp, flip }: { p: PublicPlayer; head: string; note?: string; stamp?: boolean; flip?: boolean }) {
   const open = useContext(OpenPlayer)
   const now = season(p), name = p.name ?? 'Hidden player'
-  const facts: [string, string][] = [...(p.value !== undefined ? [['Worth', money(p.value)] as [string, string]] : []), ...(p.salary !== undefined ? [['Salary', money(p.salary)] as [string, string]] : []), ...(p.age !== undefined ? [['Age', String(p.age)] as [string, string]] : [])]
+  // What he is worth stays out of it: the room has to judge that from what he does.
+  const d = detailOf(p), figures = [...now, ...percents(d)]
   const extra = !/^(Player|Option) |^(Bidding war|Done deal)$/.test(head) && head
   return (
     <button type="button" class={'ticket' + (flip ? ' flip' : '')} disabled={!p.name} onClick={() => open(p.id)} aria-label={`${head}. Details of ${name}`}>
@@ -163,12 +165,13 @@ export function Ticket({ p, head, note, stamp, flip }: { p: PublicPlayer; head: 
       <span class="ticket-text">
         <span class="what">{[slotName(p.slot), p.top && 'among the best four', extra && `${extra[0]!.toLowerCase()}${extra.slice(1)}`].filter(Boolean).join(', ')}</span>
         <span class={'tname' + (name.length > 15 ? ' long' : '')}>{name}</span>
-        <span class="from">{p.club}{p.form && <FormMark f={p.form} />}</span>
+        <span class="from">{[p.club, p.age !== undefined && `age ${p.age}`].filter(Boolean).join(', ')}{p.form && <FormMark f={p.form} />}</span>
         {marksLine(p) && <span class="good">{marksLine(p)}</span>}
         {p.award && <span class="award">{awardLine(p.award)}</span>}
         {note && <span class="note">{note}</span>}
       </span>
-      {facts.length + now.length > 0 && <span class="figures">{facts.map(([k, v]) => <span key={k} class="fact"><b>{v}</b><i>{k}</i></span>)}{now.map(([k, v]) => <span key={k}><b>{v}</b><i>{k}</i></span>)}</span>}
+      {figures.length > 0 && <span class="figures">{figures.map(([k, v]) => <span key={k}><b>{v}</b><i>{k}</i></span>)}</span>}
+      {d && <Skills d={d} />}
     </button>
   )
 }
