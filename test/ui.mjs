@@ -15,7 +15,7 @@ const only = process.argv[2]
 await mkdir(out, { recursive: true })
 
 const rules = (await build({
-  stdin: { contents: `export * from './src/shared/game'; export * from './src/shared/types'; export { STARTER, STARTER_INFOS } from './src/shared/starter'; export { listProblems } from './src/shared/draw'; export { clubsOf, clubsFor, gameProblems, startMoney, SCENARIO } from './src/shared/clubs'; export { offerFor } from './src/shared/value'; export { change, optionsFor } from './src/shared/options'`, resolveDir: root, loader: 'ts' },
+  stdin: { contents: `export * from './src/shared/game'; export * from './src/shared/types'; export * from './src/shared/history'; export { STARTER, STARTER_INFOS } from './src/shared/starter'; export { listProblems } from './src/shared/draw'; export { clubsOf, clubsFor, gameProblems, startMoney, SCENARIO } from './src/shared/clubs'; export { offerFor } from './src/shared/value'; export { change, optionsFor } from './src/shared/options'`, resolveDir: root, loader: 'ts' },
   bundle: true, write: false, format: 'iife', globalName: 'DD',
 })).outputFiles[0].text
 
@@ -131,7 +131,7 @@ function fakeServer(scene) {
     const lobby = !g
     const money = D.startMoney(seats, list, settings, facts)
     return {
-      code: 'K7QFB', you, watcherId: 'w1', owner: 'me', status: g ? 'playing' : 'lobby', seats, watchers: 1, settings,
+      code: 'K7QFB', you, watcherId: 'w1', owner: 'me', status: g ? 'playing' : 'lobby', seats, watchers: 1, settings, group: scene.group ? { name: 'Friday Night', code: you ? 'ABCDEFGH' : null } : null, kept: !!scene.kept,
       list: { name: 'Starter list', count: list.length, photos: scene.photos ? list.length : 0 },
       clubs: lobby ? clubs() : [], money: lobby ? money : [],
       listProblems: scene.problems ?? (lobby && seats.length > 1 ? D.gameProblems(list, seats, settings) : []), game: g && D.viewGame(g, you ?? 'w1'), serverNow: Date.now(),
@@ -152,6 +152,7 @@ function fakeServer(scene) {
       if (m.t === 'join') you = 'me'
       if (m.t === 'settings') { if (m.settings.scenario !== settings.scenario) for (const x of seats) delete x.club; Object.assign(settings, m.settings); if (settings.scenario !== 'blank') { const plan = D.clubsFor(settings.scenario, clubs(), seats.length); seats.forEach((x, i) => { x.club ??= plan[i] }) } }
       if (m.t === 'club') seats.find(x => x.id === m.seat).club = m.club
+      if (m.t === 'group') scene.group = !!m.code
       if (m.t === 'extra') seats.find(x => x.id === m.seat).extra = m.money
       if (['options', 'swap', 'redraw', 'edit', 'add', 'drop'].includes(m.t)) {
         if (m.t === 'options') return this.emit({ t: 'options', slot: m.slot, players: D.optionsFor(g, list, m.slot) })
@@ -169,14 +170,39 @@ function fakeServer(scene) {
 }
 
 const starter = await (async () => { const m = { exports: {} }; new Function('module', rules + ';module.exports = DD')(m); return JSON.stringify({ name: 'Starter list', players: m.exports.STARTER, clubs: m.exports.STARTER_INFOS }) })()
+// The history of a group: a few games of computers, two or three of them called people.
+let past
+const history = () => past ??= (() => {
+  const m = { exports: {} }; new Function('module', rules + ';module.exports = DD')(m)
+  const D = m.exports, games = []
+  for (const [k, [names, set]] of [[['Alex', 'Raka', 'Sari'], {}], [['Alex', 'Raka', 'Sari', 'Bimo the Magnificent'], { scenario: 'race' }], [['Raka', 'Alex'], { mode: 'nailbiter', theme: 'west' }], [['Alex', 'Raka', 'Sari'], { winner: 'score', bench: 0 }], [['Sari', 'Alex B', 'Night Owls'], {}]].entries()) {
+    let seed = 11 + k; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const settings = { ...D.DEFAULT_SETTINGS, ...(set.scenario ? D.SCENARIO[set.scenario].set : {}), ...set }, plan = set.scenario ? D.clubsFor(set.scenario, D.clubsOf(D.STARTER, settings, D.STARTER_INFOS), names.length) : []
+    const g = D.newGame(names.map((name, i) => ({ id: 'm' + i, name, paddle: i + 1, bot: true, ...(plan[i] && { club: plan[i] }) })), D.STARTER, settings, 1e6, rng, D.STARTER_INFOS)
+    while (g.phase !== 'done') D.tick(g, D.nextAt(g), rng)
+    for (const x of g.managers) x.bot = x.name === 'Night Owls'
+    games.unshift(D.pastGame(g, 'g' + k, Date.UTC(2027, 0, 2 + 7 * k)))
+  }
+  return { code: 'ABCDEFGH', name: 'Friday Night', since: Date.UTC(2026, 11, 31), games }
+})()
 const dist = join(root, 'dist')
 const csp = /Content-Security-Policy: (.*)/.exec(await readFile(join(dist, '_headers'), 'utf8'))[1]
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.html': 'text/html' }
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname
+  if (req.method === 'GET' && path.startsWith('/api/groups/')) {
+    const code = path.split('/')[3], view = code === 'ABCDEFGH' ? history() : code === 'EMPTYYYY' ? { ...history(), code, games: [] } : null
+    res.writeHead(view ? 200 : 404, { 'content-type': 'application/json' }); return res.end(JSON.stringify(view ?? { error: 'No group has this code.' }))
+  }
   if (req.method === 'POST') {
     let text = ''; for await (const part of req) text += part
+    if (path.startsWith('/api/groups/')) {
+      const c = JSON.parse(text), h = history(), bad = c.do === 'merge' && h.games.some(g => [c.from, c.to].every(n => g.teams.some(t => t.name === n)))
+      res.writeHead(bad ? 400 : 200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify(bad ? { error: 'They played in the same game, so they are two people.' } : c.do === 'delete' ? { gone: true } : { ...h, games: h.games.filter(g => g.id !== c.id).map(g => JSON.parse(JSON.stringify(g).replaceAll(`"${c.from}"`, `"${c.to}"`))) }))
+    }
     res.writeHead(200, { 'content-type': 'application/json' })
+    if (path === '/api/groups') return res.end('{"code":"ABCDEFGH","name":"Friday Night"}')
     return res.end(path === '/api/rooms' ? '{"code":"K7QFB"}' : /"read":true/.test(text) ? starter : '{"count":1,"photos":0}')
   }
   let file = join(dist, path)
@@ -198,11 +224,11 @@ const SIZES = [[390, 844], [360, 640], [1440, 900]]
 async function open(scene, [width, height], tag) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(process.env.SCALE ?? 1), hasTouch: width < 700 })
   const page = await context.newPage()
-  page.setDefaultTimeout(6000); page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`${tag}: console ${m.text()}`) })
+  page.setDefaultTimeout(6000); page.on('console', m => { if ((/404/.test(m.text()) && scene?.path?.includes('NNNN')) || (/status of 400/.test(m.text()) && tag === 'act-group-tidy')) return; if (m.type() === 'error' || m.type() === 'warning') problems.push(`${tag}: console ${m.text()}`) })
   page.on('pageerror', e => problems.push(`${tag}: ${process.env.STACK ? e.stack : e.message}`))
-  await page.addInitScript({ content: `${rules};window.DD = DD;(${fakeServer})(${JSON.stringify(scene?.home ? null : scene)});try{localStorage.setItem('otc.name','"Alex"');${scene?.you === null ? '' : `localStorage.setItem('otc.joined','["K7QFB"]')`}}catch{}` })
-  await page.goto(base + (scene?.home ? '/' : '/r/K7QFB'))
-  await page.waitForSelector(scene?.home ? '.home' : '.screen', { timeout: 15000 })
+  await page.addInitScript({ content: `${rules};window.DD = DD;(${fakeServer})(${JSON.stringify(scene?.home ? null : scene)});try{localStorage.setItem('otc.name','"Alex"');${scene?.you === null ? '' : `localStorage.setItem('otc.joined','["K7QFB"]')`}${scene?.groups ? `;localStorage.setItem('otc.groups','[{"code":"ABCDEFGH","name":"Friday Night","mine":true},{"code":"EMPTYYYY","name":"Office"}]')` : ''}}catch{}` })
+  await page.goto(base + (scene?.path ?? (scene?.home ? '/' : '/r/K7QFB')))
+  await page.waitForSelector(scene?.path ? '.grouppage, .center h1' : scene?.home ? '.home' : '.screen', { timeout: 15000 })
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(scene?.wait ?? 700)
   return { page, context }
@@ -262,6 +288,15 @@ const openStory = async p => { await p.click('[aria-label=Story] >> text=Change'
 const openEditor = async p => { await p.click('text=Edit, add or remove players'); await p.waitForSelector('.sheet .prow') }
 const SCENES = [
   { name: 'home', home: true },
+  { name: 'home-groups', home: true, groups: true },
+  { name: 'group', home: true, path: '/g/ABCDEFGH', groups: true },
+  { name: 'group-more', home: true, path: '/g/ABCDEFGH', groups: true, after: async p => { await p.click('.past summary >> nth=1'); await p.click('.manage summary'); await p.locator('.past[open]').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) } },
+  { name: 'group-manage', home: true, path: '/g/ABCDEFGH', groups: true, after: async p => { await p.click('.manage summary'); await p.locator('text=The whole group').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) } },
+  { name: 'group-empty', home: true, path: '/g/EMPTYYYY' },
+  { name: 'group-gone', home: true, path: '/g/NNNNNNNN' },
+  { name: 'lobby-group', group: true, after: async p => { await p.locator('[aria-label=History]').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) } },
+  { name: 'lobby-history', groups: true, after: async p => { await p.locator('[aria-label=History]').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) } },
+  { name: 'done-kept', until: 'done', group: true, kept: true, settings: { winner: 'score' } },
   { name: 'home-how', home: true, after: click('.how summary') },
   { name: 'lobby', seated: 3 },
   { name: 'lobby-story', seated: 3, after: async p => { await openStory(p); await p.locator('.stories').scrollIntoViewIfNeeded() } },
@@ -440,6 +475,21 @@ try {
     await p.waitForSelector('text=Your offer to Raka'); must((await sent(p)).at(-1).type === 'offer', 'no counter offer'); await p.click('text=Take it back'); must(!(await p.locator('.offer').count()) || await p.waitForSelector('.offer', { state: 'detached' }) === null, 'the offer stays')
   })
   expect('act-trade-accept', { until: 'trade', managers: 3, offered: true }, async p => { await p.click('text=Accept'); await p.waitForSelector('text=You may make 1 more trade') })
+  expect('act-group-make', {}, async p => {
+    await p.fill('[aria-label="New group, or the code of one"]', 'Friday Night'); await p.click('[aria-label=History] >> text=Create'); await p.waitForSelector('text=This game is kept with your other games')
+    must(await p.evaluate(() => window.__sent.some(m => m.t === 'group' && m.code === 'ABCDEFGH')), 'the group was not chosen')
+    must((await p.evaluate(() => localStorage.getItem('otc.groups'))).includes('"mine":true'), 'the browser forgot that it made the group')
+    await p.click('[aria-label="Do not keep it in Friday Night"]'); await p.fill('[aria-label="New group, or the code of one"]', 'ABCD-EFGH'); await p.click('[aria-label=History] >> text=Use'); await p.waitForSelector('text=This game is kept with your other games')
+  })
+  expect('act-group-late', { until: 'done', groups: true, settings: { winner: 'score' } }, async p => { await p.click('text=Keep this result'); await p.click('[aria-label="Your groups"] >> text=Friday Night'); await p.waitForSelector('text=Saving it for Friday Night') })
+  expect('act-group-tidy', { home: true, path: '/g/ABCDEFGH', groups: true }, async p => {
+    await p.click('.manage summary')
+    await p.locator('.manage select').nth(0).selectOption('Alex'); await p.locator('.manage select').nth(1).selectOption('Raka'); await p.click('text=Put them together'); await p.click('text=Yes, Alex is Raka'); await p.waitForSelector('text=so they are two people')
+    await p.locator('.manage select').nth(0).selectOption('Alex B'); await p.locator('.manage select').nth(1).selectOption('Alex'); await p.click('text=Put them together'); await p.click('text=Yes, Alex B is Alex')
+    await p.waitForFunction(() => !document.querySelector('.honours').textContent.includes('Alex B'))
+    await p.locator('.manage select').nth(2).selectOption({ index: 1 }); await p.click('text=Remove the game'); await p.click('text=Yes, remove this game'); await p.waitForFunction(() => document.querySelectorAll('.past').length === 4)
+    await p.click('text=Delete the group'); await p.click('text=Yes, delete Friday Night'); await p.waitForSelector('.home'); must(!(await p.locator('text=Friday Night').count()), 'the deleted group is still listed')
+  })
   expect('act-skip', { until: 'playoffs', managers: 4, nights: 2 }, async p => { await p.click('text=Skip to the champion'); await p.waitForSelector('.screen.ph-done') })
   expect('act-bid', { until: 'open', elapsed: 1000 }, async p => {
     await p.click('.quick button >> nth=1'); await p.waitForSelector('text=You lead at')

@@ -15,6 +15,7 @@ import { play, say } from './sound'
 import { Reactions, type Play } from './Game'
 import { finishOf, resultPicture, sendPicture, teamPicture } from './picture'
 import { mvpLine, seriesLine, wl } from './Season'
+import { Kept } from './Group'
 import { Icon } from './icons'
 
 type W = Play & { wide: boolean }
@@ -171,6 +172,7 @@ function Done({ g, room, send, isOwner, wide, winner, teams, onTeams }: W & { wi
         <div class="crown"><h2 class="winner">{title}</h2><p>{why}</p>
           {!teams && champion && <div class="eleven" role="img" aria-label={`The winning five of ${champion.name}`}>{POSITIONS.map(s => { const p = champion.team[s] && playerById(g, champion.team[s]!.playerId); return p && <Shirt key={s} colors={p.colors} club={p.club} label={s} /> })}</div>}</div>
         <div class="shares">{mine && <Share label="Share my team" name="my-team.png" make={() => teamPicture(g, mine)} />}<Share label="Share the result" name="result.png" make={() => resultPicture(g)} /></div>
+        <Kept room={room} send={send} isOwner={isOwner} />
         {teams ? <TeamsView g={g} me={me} wide={wide} /> : <div class="final">
           <ol class="ranking rows">
             {order.map((m, i) => (

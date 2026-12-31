@@ -171,6 +171,7 @@ export interface Window {
 
 export interface Result {
   managerId: string | null; price: number; how: How         // null = nobody bought him
+  bids?: number                                             // how many times somebody bid, open rounds only
   runnerUpId?: string; wonByMs?: number                     // Nail-Biter replay
   lasts?: { managerId: string; playerId: string; price: number }[]   // who had to take a last option after this round
   replaced?: { playerId: string; price: number; place?: Place }       // squad player who made room, `place` = he sits on the bench now
@@ -291,6 +292,8 @@ export interface RoomView {
   seats: Seat[]; watchers: number
   settings: Settings
   list: { name: string; count: number; photos: number }
+  group: { name: string; code: string | null } | null   // the friends who keep this game, the code only for who has a seat
+  kept: boolean                            // the finished game is in the group's history
   clubs: ClubView[]                        // best squads first, only in the lobby
   money: number[]                          // start money per manager, in paddle order, only in the lobby
   heads: number[]                          // rating points a weaker team starts with, in paddle order, only in the lobby
@@ -308,6 +311,7 @@ export type ClientMsg =
   | { t: 'settings'; settings: Settings }
   | { t: 'club'; seat: string; club: string }        // your own seat, or any seat for the owner
   | { t: 'extra'; seat: string; money: number }      // owner
+  | { t: 'group'; code: string | null }    // owner: the friends who keep the history of this room
   | { t: 'addBot' } | { t: 'kick'; seat: string }
   | { t: 'start' } | { t: 'again' }        // again = back to the lobby with the same people
   | { t: 'options'; slot: Slot }         // owner, before the first lot: who else could be on offer

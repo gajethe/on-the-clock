@@ -394,7 +394,7 @@ function sell(g: GameState, m: Manager | null, price: number, how: How, now: num
   const p = playerOf(g, r.playerId)
   const replaced = m ? sign(g, m, p, price, how) : undefined
   const lasts = settle(g, r.slot)
-  const result: Result = { managerId: m?.id ?? null, price, how, ...(replaced && { replaced }), ...(lasts && { lasts }) }
+  const result: Result = { managerId: m?.id ?? null, price, how, ...(r.bids.length > 1 && { bids: r.bids.length }), ...(replaced && { replaced }), ...(lasts && { lasts }) }
   r.price = price; r.leaderId = m?.id ?? null; r.result = result
   g.results.push({ playerId: p.id, result })
   g.bot = null

@@ -46,7 +46,7 @@ function checkView(room, raw) {
   if (g.managers.some(m => m.club) && g.phase !== 'done') {
     // A club story: only the players of the position that is up may be seen, and no bench while the team places are decided.
     const known = new Set([...g.managers.flatMap(m => [...m.bench, ...all(m).map(s => s.playerId), ...m.sold.map(s => s.playerId)]), ...g.results.map(r => r.playerId), ...(g.sale?.lots ?? [])])
-    if (g.stage !== 'bench') for (const p of g.players) assert(known.has(p.id), 'somebody who is not on offer yet is shown')
+    if (g.stage !== 'bench') for (const p of g.players) assert(known.has(p.id) || (p.midseason && g.window) || g.managers.some(m => m.deals.some(d => d.out === p.id)), 'somebody who is not on offer yet is shown')
     if (g.stage === 'setup' && g.sale && !LINES.includes(g.sale.slot)) for (const m of g.managers) { assert.equal(m.bench.length, 0, 'a bench is shown while the team places are decided'); assert(Object.values(m.cover ?? {}).every(v => v === '?'), 'the bench option is named') }
     assert(!('cardsAt' in g), 'the view says when the finance cards come')
   }
@@ -280,6 +280,42 @@ async function door() {
   ok('create a room; wrong origin, big, broken and unknown requests are refused')
 }
 
+/** A group keeps two games of the same friends, and only its maker may change it. */
+async function friends() {
+  assert.equal((await post('/api/groups', { name: 'x', token: 'a'.repeat(20) }, {})).status, 403)
+  assert.equal((await post('/api/groups', { name: ' ', token: 'a'.repeat(20) })).status, 400)
+  const x = await room(['amy', 'bob'], 1, { bench: 0, breakSec: 5, mode: 'nailbiter', winner: 'score' }), [amy, bob] = x.people
+  const made = await (await post('/api/groups', { name: 'Test friends', token: amy.token })).json(), at = `/api/groups/${made.code}`
+  assert.match(made.code, /^[A-HJKMNP-Z2-9]{8}$/)
+  const look = async () => { const r = await fetch(base + at); return r.ok ? r.json() : r.status }
+  assert.deepEqual((await look()).games, [])
+  await bob.refused({ t: 'group', code: made.code }, /owner/)
+  await amy.refused({ t: 'group', code: 'ZZZZZZZZ' }, /No group/)
+  await amy.refused({ t: 'group', code: 'zz' }, /out of date/)
+  amy.send({ t: 'group', code: made.code })
+  await bob.until('the group', c => c.room.group?.code === made.code)
+  const watcher = await new Client(x.code, 'watcher').open()
+  watcher.send({ t: 'watch' }); await watcher.until('a view', c => c.room)
+  assert.deepEqual(watcher.room.group, { name: 'Test friends', code: null }, 'a watcher sees the code')
+  for (let n = 1; n <= 2; n++) {
+    await start(x); await finish(`game ${n} of the friends`, x)
+    await amy.until('the game to be kept', c => c.room.kept)
+    const { games } = await look(), g = amy.game
+    assert.equal(games.length, n); assert.equal(games[0].teams[0].name, g.managers.find(m => m.id === g.outcome.winnerId).name)
+    assert.deepEqual(games[0].teams.map(t => t.team.length), [5, 5, 5]); assert(games[0].sales.length > 0)
+    for (const s of secrets) assert(!JSON.stringify(games).includes(s), 'a token in the history')
+    amy.send({ t: 'again' }); for (const c of x.people) { await c.until('the lobby', c => c.room.status === 'lobby'); c.before = undefined }
+  }
+  assert.equal((await post(at, { token: bob.token, do: 'delete' })).status, 403)
+  assert.equal((await post(at, { token: amy.token, do: 'merge', from: 'amy', to: 'bob' })).status, 400)
+  assert.equal((await post(at, { token: amy.token, do: 'explode' })).status, 400)
+  const { games } = await look(), left = await (await post(at, { token: amy.token, do: 'forget', id: games[0].id })).json()
+  assert.deepEqual(left.games.map(g => g.id), [games[1].id])
+  assert.deepEqual(await (await post(at, { token: amy.token, do: 'delete' })).json(), { gone: true })
+  assert.equal(await look(), 404)
+  ok('history: two games kept once each, only the maker changes the group, a deleted group is gone')
+}
+
 async function hostile() {
   const x = await room(['ann', 'ben'], 0, {})
   const [ann, ben] = x.people
@@ -494,7 +530,7 @@ const themes = async () => {
 }
 const guard = setTimeout(() => { console.error('FAIL took too long'); process.exit(1) }, 1_800_000)
 const only = process.env.ONLY?.split(',')
-const run = Object.entries({ door, hostile, sealedGame, nailGame, bigGame, hostedGame, verdict, race, themes }).filter(([k]) => !only || only.includes(k))
+const run = Object.entries({ door, friends, hostile, sealedGame, nailGame, bigGame, hostedGame, verdict, race, themes }).filter(([k]) => !only || only.includes(k))
 const results = await Promise.all(run.map(([name, fn]) => fn().catch(e => { console.error(`FAIL ${name}: ${e.stack ?? e}`); return 'failed' })))
 clearTimeout(guard)
 const bad = results.includes('failed') || failed

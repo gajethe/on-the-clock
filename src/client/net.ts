@@ -1,3 +1,4 @@
+import { GROUP_CODE, type GroupView } from '../shared/history'
 import type { ClientMsg, ClubInfo, ListPlayer, ServerMsg } from '../shared/types'
 import { hasJoined, loadName, token } from './lib'
 import type { Saved } from './store'
@@ -79,6 +80,24 @@ export async function createRoom(): Promise<{ code: string } | { error: string }
   if ('error' in r) return r
   const code = r.data.code
   return typeof code === 'string' && /^[A-Z0-9]{5}$/.test(code) ? { code } : { error: OFFLINE }
+}
+export async function createGroup(name: string): Promise<{ code: string; name: string } | { error: string }> {
+  const r = await post('/api/groups', { name, token: token() })
+  if ('error' in r) return r
+  const { code, name: n } = r.data
+  return typeof code === 'string' && GROUP_CODE.test(code) && typeof n === 'string' ? { code, name: n } : { error: OFFLINE }
+}
+/** Null = there is no such group. */
+export async function loadGroup(code: string): Promise<GroupView | null | { error: string }> {
+  try {
+    const res = await fetch(`/api/groups/${code}`)
+    if (res.status === 404) return null
+    return res.ok ? await res.json() as GroupView : { error: OFFLINE }
+  } catch { return { error: OFFLINE } }
+}
+export async function changeGroup(code: string, change: { do: 'merge'; from: string; to: string } | { do: 'forget'; id: string } | { do: 'delete' }): Promise<GroupView | { gone: true } | { error: string }> {
+  const r = await post(`/api/groups/${code}`, { ...change, token: token() })
+  return 'error' in r ? r as { error: string } : r.data as unknown as GroupView | { gone: true }
 }
 export async function sendList(code: string, body: { name: string; players: ListPlayer[]; clubs: ClubInfo[] } | { starter: true }): Promise<string | null> {
   const r = await post(`/api/rooms/${code}/list`, { token: token(), ...body })

@@ -1,20 +1,23 @@
 import { DurableObject } from 'cloudflare:workers'
 import { decodePhoto, type Photo } from '../shared/importer'
+import { GROUP_CODE, MAX_GAMES, mergeNames, same, together, type GroupView, type PastGame } from '../shared/history'
 import { STARTER, STARTER_INFOS } from '../shared/starter'
 import type { ClientMsg, ClubInfo, ListPlayer, ServerMsg, Settings } from '../shared/types'
 import {
-  MAX_MESSAGE, MAX_UPLOAD, STARTER_NAME, TOKEN, Room as Core, allowMessage, cleanSettings, createRoom, newBucket, parseMsg, readList,
+  MAX_MESSAGE, MAX_UPLOAD, cleanText, STARTER_NAME, TOKEN, Room as Core, allowMessage, cleanSettings, createRoom, newBucket, parseMsg, readList,
   type Bucket, type RoomState,
 } from './room-core'
 
 export interface Env {
   ROOMS: DurableObjectNamespace<Room>
+  GROUPS: DurableObjectNamespace<Group>
   ASSETS: Fetcher
 }
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const CODE = new RegExp(`^[${ALPHABET}]{5}$`)
 const MAX_SOCKETS = 30
+const EMPTY_MS = 60 * 24 * 3600_000
 const SAVE_IDLE_MS = 5 * 60_000
 const HEADERS = {
   'cache-control': 'no-store',
@@ -33,9 +36,9 @@ const sha256 = async (data: Uint8Array) => hex(await crypto.subtle.digest('SHA-2
 const hashToken = (token: string) => sha256(new TextEncoder().encode(token))
 const chunks = <T>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n))
 
-function newCode(): string {
+function newCode(length = 5): string {
   let code = ''
-  while (code.length < 5) {
+  while (code.length < length) {
     const b = crypto.getRandomValues(new Uint8Array(1))[0]!
     if (b < 256 - (256 % ALPHABET.length)) code += ALPHABET[b % ALPHABET.length]
   }
@@ -103,11 +106,41 @@ async function listRoute(req: Request, room: DurableObjectStub<Room>): Promise<R
   return 'error' in out ? refuse(out.error, out.status) : json(out)
 }
 
+/** A new group of friends. Its code is the only key to its history, the browser that made it is the only one that may change it. */
+async function groupsRoute(req: Request, env: Env): Promise<Response> {
+  const body = await readBody(req, MAX_MESSAGE)
+  if (body instanceof Response) return body
+  const name = cleanText(body.name, 24)
+  if (!name) return refuse('Give the group a name.', 400)
+  if (typeof body.token !== 'string' || !TOKEN.test(body.token)) return refuse('Bad token.', 400)
+  const hash = await hashToken(body.token)
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = newCode(8)
+    if (await env.GROUPS.getByName(code).create(code, name, hash)) return json({ code, name })
+  }
+  return refuse('No free group code, try again.', 503)
+}
+async function groupRoute(req: Request, group: DurableObjectStub<Group>): Promise<Response> {
+  if (req.method === 'GET') { const view = await group.view(); return view ? json(view) : refuse('No group has this code.', 404) }
+  if (req.method !== 'POST') return refuse('Method not allowed.', 405)
+  const body = await readBody(req, MAX_MESSAGE)
+  if (body instanceof Response) return body
+  if (typeof body.token !== 'string' || !TOKEN.test(body.token)) return refuse('Bad token.', 400)
+  const hash = await hashToken(body.token), text = (x: unknown) => cleanText(x, 40)
+  const change = body.do === 'merge' ? { do: 'merge' as const, from: text(body.from), to: text(body.to) } : body.do === 'forget' ? { do: 'forget' as const, id: text(body.id) } : body.do === 'delete' ? { do: 'delete' as const } : null
+  if (!change) return refuse('Bad request.', 400)
+  const out = await group.change(hash, change)
+  return 'error' in out ? refuse(out.error, out.status) : json(out)
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(req.url)
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
     if (pathname === '/api/rooms') return req.method === 'POST' ? createRoute(req, env) : refuse('Method not allowed.', 405)
+    if (pathname === '/api/groups') return req.method === 'POST' ? groupsRoute(req, env) : refuse('Method not allowed.', 405)
+    const friends = /^\/api\/groups\/([A-Za-z0-9]{8})$/.exec(pathname)?.[1]!.toUpperCase()
+    if (friends) return GROUP_CODE.test(friends) ? groupRoute(req, env.GROUPS.getByName(friends)) : refuse('Not found.', 404)
     const m = /^\/api\/rooms\/([A-Za-z0-9]{5})(\/ws|\/list|\/photo\/([0-9a-f]{24}))?$/.exec(pathname)
     const code = m?.[1]!.toUpperCase()
     if (!m || !code || !CODE.test(code)) return refuse('Not found.', 404)
@@ -230,8 +263,9 @@ export class Room extends DurableObject<Env> {
 
     // Only a join waits. Holding the input gate keeps this socket's next message from overtaking it.
     const hash = msg.t === 'join' ? await this.ctx.blockConcurrencyWhile(() => hashToken(msg.token)) : undefined
+    const group = msg.t === 'group' && msg.code ? await this.ctx.blockConcurrencyWhile(() => this.env.GROUPS.getByName(msg.code!).title().catch(() => null)) : undefined
     const { seat, watcher } = this.who(ws)
-    const out = core.handle(seat, watcher, msg, now, hash)
+    const out = core.handle(seat, watcher, msg, now, hash, group)
     ws.serializeAttachment({ seat: out.seat, watcher } satisfies Attachment)
     if (out.detach) {
       for (const other of this.open()) {
@@ -248,6 +282,7 @@ export class Room extends DurableObject<Env> {
     if (out.options) this.send(ws, { t: 'options', ...out.options })
     if (out.react) for (const other of this.open()) this.send(other, { t: 'react', ...out.react })
     if (changed) this.broadcast(now)
+    await this.keep(now)
   }
 
   override async webSocketClose(ws: WebSocket): Promise<void> {
@@ -288,6 +323,22 @@ export class Room extends DurableObject<Env> {
     } else {
       await this.arm(now)
     }
+    await this.keep(now)
+  }
+
+  private keeping = false
+  /** Hands a finished game to the friends' group. If that fails, the next message or alarm tries again; the group takes each game once. */
+  private async keep(now: number) {
+    const due = this.keeping ? null : this.core?.toKeep(now)
+    if (!due) return
+    this.keeping = true
+    try {
+      const state = this.core!.s, there = await this.env.GROUPS.getByName(due.code).add(due.game)
+      if (state.gameId !== due.game.id || state.group?.code !== due.code) return
+      if (there) state.kept = true; else state.group = null   // the group was deleted
+      await this.save(Date.now())
+      this.broadcast(Date.now())
+    } catch (e) { console.error('history', String(e)) } finally { this.keeping = false }
   }
 
   private async save(now: number) {
@@ -330,5 +381,61 @@ export class Room extends DurableObject<Env> {
 
   private error(ws: WebSocket, message: string) {
     this.send(ws, { t: 'error', message })
+  }
+}
+
+interface GroupState { code: string; name: string; owner: string; since: number }
+/** The games of one group of friends: names that were typed, prices and results. No pictures, addresses or accounts. */
+export class Group extends DurableObject<Env> {
+  private get(): Promise<GroupState | undefined> { return this.ctx.storage.get<GroupState>('group') }
+  private async games(): Promise<Map<string, PastGame>> { return this.ctx.storage.list<PastGame>({ prefix: 'game:' }) }
+  private key = (g: PastGame) => `game:${String(g.at).padStart(15, '0')}:${g.id}`
+
+  async create(code: string, name: string, owner: string): Promise<boolean> {
+    if (await this.get()) return false
+    await this.ctx.storage.put('group', { code, name, owner, since: Date.now() } satisfies GroupState)
+    await this.ctx.storage.setAlarm(Date.now() + EMPTY_MS)
+    return true
+  }
+  async title(): Promise<{ code: string; name: string } | null> { const s = await this.get(); return s ? { code: s.code, name: s.name } : null }
+  async view(): Promise<GroupView | null> {
+    const s = await this.get()
+    return s ? { code: s.code, name: s.name, since: s.since, games: [...(await this.games()).values()].reverse() } : null
+  }
+  /** False = this group is gone. */
+  async add(game: PastGame): Promise<boolean> {
+    if (!await this.get()) return false
+    const all = await this.games()
+    if ([...all.values()].some(g => g.id === game.id)) return true
+    // Somebody whose name was put together with another keeps the new one.
+    const names = await this.ctx.storage.get<Record<string, string>>('names') ?? {}
+    for (const [from, to] of Object.entries(names)) if (!together([game], from, to)) [game] = mergeNames([game], from, to) as [PastGame]
+    await this.ctx.storage.put(this.key(game), game)
+    const old = [...all.keys()].slice(0, Math.max(0, all.size + 1 - MAX_GAMES))
+    if (old.length) await this.ctx.storage.delete(old)
+    return true
+  }
+  async change(hash: string, c: { do: 'merge'; from: string; to: string } | { do: 'forget'; id: string } | { do: 'delete' }): Promise<GroupView | { gone: true } | { error: string; status: number }> {
+    const s = await this.get()
+    if (!s) return { error: 'No group has this code.', status: 404 }
+    if (s.owner !== hash) return { error: 'Only who made the group can change it.', status: 403 }
+    if (c.do === 'delete') { await this.ctx.storage.deleteAlarm(); await this.ctx.storage.deleteAll(); return { gone: true } }
+    const all = await this.games()
+    if (c.do === 'forget') { await this.ctx.storage.delete([...all].filter(([, g]) => g.id === c.id).map(([k]) => k)); return (await this.view())! }
+    const games = [...all.values()], known = (n: string) => games.some(g => g.teams.some(t => !t.bot && same(t.name, n)))
+    if (!known(c.from) || !known(c.to) || same(c.from, c.to)) return { error: 'Pick two different names.', status: 400 }
+    if (together(games, c.from, c.to)) return { error: `${c.from} and ${c.to} played in the same game, so they are two people.`, status: 400 }
+    const names = await this.ctx.storage.get<Record<string, string>>('names') ?? {}
+    for (const [k, v] of Object.entries(names)) if (same(v, c.from)) names[k] = c.to
+    delete names[c.to.toLowerCase()]
+    names[c.from.toLowerCase()] = c.to
+    await this.ctx.storage.put('names', names)
+    const merged = mergeNames(games, c.from, c.to)
+    for (const part of chunks([...all.keys()].map((k, i) => [k, merged[i]!] as const), 128)) await this.ctx.storage.put(Object.fromEntries(part))
+    return (await this.view())!
+  }
+  /** A group that never played a game goes away. */
+  override async alarm(): Promise<void> {
+    if (!(await this.games()).size) await this.ctx.storage.deleteAll()
   }
 }

@@ -3,6 +3,7 @@ import { clubsFor, clubsOf, gameProblems, headStarts, startMoney } from '../shar
 import type { Rng } from '../shared/draw'
 import { act, newGame, nextAt, pause, resume, skipIfReady, tick, viewGame } from '../shared/game'
 import { canChange, change, optionsFor } from '../shared/options'
+import { GROUP_CODE, pastGame, type PastGame } from '../shared/history'
 import { checkClub, checkPlayer } from '../shared/importer'
 import { STARTER, STARTER_INFOS } from '../shared/starter'
 import {
@@ -32,6 +33,9 @@ export interface RoomState {
   game: GameState | null
   autoPaused: boolean        // the game stopped itself because nobody was there
   there: boolean             // somebody who has to play was online at the last look
+  group?: { code: string; name: string } | null
+  gameId?: string            // of the running game, for the history
+  kept?: boolean             // the group has it
   nextId: number
   lastMsgAt: number
 }
@@ -47,7 +51,7 @@ export interface Outcome {
 // ---------- input ----------
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 
-function cleanText(x: unknown, max: number): string {
+export function cleanText(x: unknown, max: number): string {
   if (typeof x !== 'string') return ''
   const flat = x.replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, '').trim()
   return [...flat].slice(0, max).join('').trim()
@@ -108,6 +112,7 @@ export function parseMsg(raw: unknown): ClientMsg | null {
     case 'join': return typeof m.token === 'string' && TOKEN.test(m.token) && typeof m.name === 'string' ? m as ClientMsg : null
     case 'watch': case 'leave': case 'start': case 'again': case 'addBot': return m as ClientMsg
     case 'settings': return isObj(m.settings) ? m as ClientMsg : null
+    case 'group': return m.code === null || (typeof m.code === 'string' && GROUP_CODE.test(m.code)) ? { t: 'group', code: m.code } : null
     case 'club': return typeof m.seat === 'string' && typeof m.club === 'string' && m.club.length <= 40 ? m as ClientMsg : null
     case 'extra': return typeof m.seat === 'string' && Number.isInteger(m.money) ? m as ClientMsg : null
     case 'kick': return typeof m.seat === 'string' ? m as ClientMsg : null
@@ -170,8 +175,8 @@ export class Room {
   private memo: { key: string; list: ListPlayer[]; clubs: ClubView[]; problems: string[]; money: number[]; heads: number[] } | null = null
 
   // ---------- messages ----------
-  /** `tokenHash` is required for 'join'; the raw token is never looked at here. */
-  handle(from: string | null, watcher: string, msg: ClientMsg, now: number, tokenHash?: string): Outcome {
+  /** `tokenHash` is required for 'join'; the raw token is never looked at here. `group` is what the server found for a 'group' message. */
+  handle(from: string | null, watcher: string, msg: ClientMsg, now: number, tokenHash?: string, group?: { code: string; name: string } | null): Outcome {
     const s = this.s
     s.lastMsgAt = now
     const me = s.seats.find(x => x.id === from)
@@ -250,6 +255,12 @@ export class Room {
       s.game = null
       return changed()
     }
+    if (msg.t === 'group' && (s.status === 'lobby' || s.game?.phase === 'done')) {
+      if (msg.code && !group) return fail('No group has this code.')
+      s.group = msg.code ? group! : null
+      s.kept = false
+      return changed()
+    }
     if (s.status !== 'lobby') return fail('Only possible in the lobby.')
 
     switch (msg.t) {
@@ -296,6 +307,8 @@ export class Room {
         const who = [...managers].sort((a, b) => a.paddle - b.paddle).map(({ id, name, paddle, bot, club, extra }) => ({ id, name, paddle, bot, extra, ...(club && { club }) }))
         s.game = newGame(who, this.players, { ...s.settings }, now, this.rng, this.infos)
         s.status = 'playing'
+        s.gameId = `${s.code}-${now}`
+        s.kept = false
         s.autoPaused = false
         s.there = true
         return changed()
@@ -373,6 +386,14 @@ export class Room {
     return { changed }
   }
 
+  /** The finished game that the group does not have yet. */
+  toKeep(now: number): { code: string; game: PastGame } | null {
+    const s = this.s
+    if (!s.group || s.kept || !s.gameId || !s.game) return null
+    const game = pastGame(s.game, s.gameId, now)
+    return game && { code: s.group.code, game }
+  }
+
   // ---------- view ----------
   view(you: string | null, watcherId: string, watchers: number, now: number): RoomView {
     const s = this.s
@@ -381,6 +402,7 @@ export class Room {
       protocol: PROTOCOL, code: s.code, you: me, watcherId, owner: s.owner, status: s.status,
       seats: s.seats.map(({ id, name, paddle, bot, connected, club, extra }) => ({ id, name, paddle, bot, connected, extra, ...(club && { club }) })),
       watchers, settings: s.settings, list: s.list,
+      group: s.group ? { name: s.group.name, code: me ? s.group.code : null } : null, kept: !!s.kept,
       clubs: look?.clubs ?? [], money: look?.money ?? [], heads: look?.heads ?? [], listProblems: look?.problems ?? [],
       game: s.game && viewGame(s.game, me ?? watcherId), serverNow: now,
     }

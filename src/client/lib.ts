@@ -28,6 +28,12 @@ export const setJoined = (code: string, on: boolean) => {
   write('joined', on ? [...rest, code].slice(-20) : rest)
 }
 
+/** The groups of friends this browser knows. `mine` = made here, so it may change them. */
+export interface Known { code: string; name: string; mine?: true }
+export const myGroups = (): Known[] => { const g = read<unknown>('groups', []); return Array.isArray(g) ? (g as Known[]).filter(x => typeof x?.code === 'string' && typeof x.name === 'string') : [] }
+export const knowGroup = (g: Known) => write('groups', [{ ...myGroups().find(x => x.code === g.code), ...g }, ...myGroups().filter(x => x.code !== g.code)].slice(0, 12))
+export const forgetGroup = (code: string) => write('groups', myGroups().filter(x => x.code !== code))
+
 export function go(path: string) {
   history.pushState(null, '', path)
   dispatchEvent(new PopStateEvent('popstate'))

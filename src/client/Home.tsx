@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Led, Shirt } from './art'
+import { MyGroups } from './Group'
 import { Icon } from './icons'
 import { go, loadName, saveName, setJoined } from './lib'
 import { createRoom } from './net'
@@ -51,6 +52,7 @@ export function Home() {
             </div></label>
           {code.length > 0 && code.length < 5 && <p class="muted">The code has 5 letters or numbers.</p>}
         </form>
+        <MyGroups />
         <details class="how">
           <summary><h2 class="grow">How to play</h2><Icon name="down" /></summary>
           <ol class="rows">{HOW.map(([t, d], i) => <li key={t}><span>{i + 1}</span><div><b>{t}</b><p class="muted">{d}</p></div></li>)}</ol>

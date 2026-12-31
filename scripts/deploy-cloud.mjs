@@ -17,9 +17,9 @@ for (const [name, type] of [['index.html', 'text/html; charset=utf-8'], ['app.js
 // The same headers as the static files have.
 const headers = Object.fromEntries((await readFile(join(root, 'dist/_headers'), 'utf8')).split('\n').filter(l => l.startsWith('  ')).map(l => { const i = l.indexOf(':'); return [l.slice(0, i).trim(), l.slice(i + 1).trim()] }))
 await writeFile(join(out, 'files.json'), JSON.stringify({ files, headers }))
-await writeFile(join(out, 'worker.ts'), `import base, { Room, type Env } from '../src/server/worker'
+await writeFile(join(out, 'worker.ts'), `import base, { Group, Room, type Env } from '../src/server/worker'
 import data from './files.json'
-export { Room }
+export { Group, Room }
 const files: Record<string, { body: string; type: string; etag: string }> = data.files
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {

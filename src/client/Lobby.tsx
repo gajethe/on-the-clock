@@ -3,6 +3,7 @@ import { MAX_MANAGERS, type Seat, type Settings } from '../shared/types'
 import { Paddle } from './art'
 import { Icon } from './icons'
 import { go, loadName, saveName, setJoined, token } from './lib'
+import { GroupPanel } from './Group'
 import { ListPanel } from './ListPanel'
 import { Rules } from './Rules'
 import { ThemePicker } from './Theme'
@@ -97,6 +98,7 @@ export function Lobby({ room, send, isOwner }: Table) {
             {s.scenario === 'blank' && <ThemePicker room={room} set={set} isOwner={isOwner} />}
             {s.scenario !== 'blank' && managers.length > 0 && <ClubsBlock room={room} send={send} isOwner={isOwner} managers={managers} />}
             <Rules s={s} set={set} isOwner={isOwner} />
+            <GroupPanel room={room} send={send} isOwner={isOwner} />
             <ListPanel room={room} isOwner={isOwner} />
           </div>
         </div>
