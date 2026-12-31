@@ -528,9 +528,22 @@ const themes = async () => {
   }
   ok('themes: only the chosen teams are on sale')
 }
+/** Both pools with the retired greats, played to the champion. */
+const legends = async () => {
+  await Promise.all([['legends', ['ann', 'ben']], ['both', ['cat', 'dan']]].map(async ([theme, names]) => {
+    const x = await room(names, 1, { theme, bench: 3, breakSec: 5, mode: 'nailbiter' }), [, guest] = x.people
+    await guest.until('the theme', c => c.room.settings.theme === theme)
+    await start(x)
+    // Three options a position for three managers, and the last of each stays hidden: ten starters are on show.
+    const old = guest.game.players.filter(p => p.legend).length
+    assert(theme === 'legends' ? old >= 10 : old >= 3 && old <= 7, `${old} greats on show in ${theme}`)
+    await finish(theme, x)
+  }))
+  ok('legends: both pools play to the end')
+}
 const guard = setTimeout(() => { console.error('FAIL took too long'); process.exit(1) }, 1_800_000)
 const only = process.env.ONLY?.split(',')
-const run = Object.entries({ door, friends, hostile, sealedGame, nailGame, bigGame, hostedGame, verdict, race, themes }).filter(([k]) => !only || only.includes(k))
+const run = Object.entries({ door, friends, hostile, sealedGame, nailGame, bigGame, hostedGame, verdict, race, themes, legends }).filter(([k]) => !only || only.includes(k))
 const results = await Promise.all(run.map(([name, fn]) => fn().catch(e => { console.error(`FAIL ${name}: ${e.stack ?? e}`); return 'failed' })))
 clearTimeout(guard)
 const bad = results.includes('failed') || failed
