@@ -285,7 +285,7 @@ export interface Seat { id: string; name: string; paddle: number; bot: boolean; 
 /** A club somebody can start with. */
 export interface ClubView { name: string; colors: [string, string]; players: number; worth: number; missing: number /* places filled from the academy */; money: number /* start money with these settings */; stars: string[]; info?: ClubInfo }
 /** Goes up with every change to the messages or the screens. A page that knows an older number reloads itself. */
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 export interface RoomView {
   protocol?: number
   code: string; you: string | null; watcherId: string; owner: string
